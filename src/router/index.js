@@ -370,9 +370,6 @@ router.beforeEach((to, from, next) => {
     next(landingFor(uType));
   } else if (hasToken && to.meta.requiresAuth && !canAccess(uType, to.meta.types)) {
     next(landingFor(uType));
-  } else if (hasToken && to.meta.requiresAuth && to.path !== '/home' &&
-    from.path === '/' && from.matched.length === 0) {
-    next('/home');
   } else if (to.meta.requiresAuth && store.state.openPages.length >= 10 &&
     !store.state.openPages.some(page => page.key === pageKey(to))) {
     const firstKey = store.state.openPages[0].key;

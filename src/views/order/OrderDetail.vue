@@ -54,8 +54,11 @@
           </el-descriptions-item>
         </el-descriptions>
 
-        <div v-if="canApplyAfterSale" class="aftersale-apply-row">
-          <el-button type="warning" plain size="small" icon="el-icon-refresh-left" @click="afterSaleVisible = true">
+        <div v-if="canApplyAfterSale || canConfirmReceive" class="aftersale-apply-row">
+          <el-button v-if="canConfirmReceive" type="success" size="small" icon="el-icon-circle-check" :loading="confirmingReceive" :disabled="confirmingReceive" @click="handleConfirmReceive">
+            确认收货
+          </el-button>
+          <el-button v-if="canApplyAfterSale" type="warning" plain size="small" icon="el-icon-refresh-left" @click="afterSaleVisible = true">
             申请售后
           </el-button>
         </div>
@@ -64,7 +67,7 @@
           <el-button v-if="canShip" type="primary" size="small" icon="el-icon-truck" @click="openShipDialog">
             发 货
           </el-button>
-          <el-button v-if="canCancel" type="danger" plain size="small" icon="el-icon-close" @click="handleCancelOrder">
+          <el-button v-if="canCancel" type="danger" plain size="small" icon="el-icon-close" :loading="cancelling" :disabled="cancelling" @click="handleCancelOrder">
             取消订单
           </el-button>
         </div>
@@ -279,6 +282,8 @@ export default {
       logisticsNodes: [],
       shipDialogVisible: false,
       shipSubmitting: false,
+      cancelling: false,
+      confirmingReceive: false,
       shipForm: {
         shippingCompany: '',
         trackingNo: ''
@@ -316,6 +321,9 @@ export default {
     canReview() {
       return this.isCustomer && Number((this.order || {}).orderStatus) === 2;
     },
+    canConfirmReceive() {
+      return this.isCustomer && Number((this.order || {}).orderStatus) === 3;
+    },
     hasShipInfo() {
       const o = this.order || {};
       return !!(o.shippingCompany || o.trackingNo || o.shipTime);
@@ -335,11 +343,16 @@ export default {
     this.fetchData();
   },
   watch: {
-    // 缓存页复用：从其它订单跳转过来时重拉物流
+    // 缓存页复用：从其它订单跳转过来时完整重载主体（订单/售后/点赞/评价/物流），
+    // 只重拉物流会让订单信息停留在上一单
     '$route.params.id'() {
       if (this.$route.name === 'OrderDetail') {
+        this.order = null;
+        this.afterSale = null;
+        this.likedPIds = [];
+        this.reviewedPIds = [];
         this.logisticsNodes = [];
-        this.loadLogistics();
+        this.fetchData();
       }
     }
   },
@@ -428,18 +441,41 @@ export default {
           });
       });
     },
+    handleConfirmReceive() {
+      if (this.confirmingReceive) return;
+      this.$confirm('确认已收到商品？确认后订单将完成，可申请售后。', '操作确认', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      })
+        .then(() => {
+          this.confirmingReceive = true;
+          return updateOrderStatus(this.order.oid, 2);
+        })
+        .then(() => {
+          this.$message.success('已确认收货');
+          this.fetchData();
+        })
+        .catch(() => {})
+        .finally(() => { this.confirmingReceive = false; });
+    },
     handleCancelOrder() {
+      if (this.cancelling) return;
       this.$confirm('是否确认取消该订单？取消后将回补库存。', '操作确认', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-        .then(() => updateOrderStatus(this.order.oid, -1))
+        .then(() => {
+          this.cancelling = true;
+          return updateOrderStatus(this.order.oid, -1);
+        })
         .then(() => {
           this.$message.success('订单已取消');
           this.fetchData();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.cancelling = false; });
     },
     subtotal(row) {
       const price = Number(row && row.price) || 0;

@@ -14,6 +14,7 @@
         stripe
         style="width: 100%;"
         :header-cell-style="{ background: '#f5f7fb', color: '#4a5568', fontWeight: 600 }"
+        empty-text="暂无分类数据"
       >
         <el-table-column type="index" label="序号" width="60" align="center" />
         <el-table-column prop="typeName" label="商品分类" min-width="160" align="center">

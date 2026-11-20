@@ -79,6 +79,7 @@
           :page-sizes="[10, 20, 50]"
           :current-page="query.pageNo"
           @current-change="handlePageChange"
+          @size-change="handleSizeChange"
         />
       </div>
     </el-card>
@@ -176,6 +177,11 @@ export default {
       this.query.pageNo = p;
       this.fetchList();
     },
+    handleSizeChange(size) {
+      this.query.pageSize = size;
+      this.query.pageNo = 1;
+      this.fetchList();
+    },
     indexMethod(index) {
       return (this.query.pageNo - 1) * this.query.pageSize + index + 1;
     },
@@ -215,6 +221,16 @@ export default {
         if (f.type === 2 && !(f.discountRate > 0 && f.discountRate < 1)) {
           this.$message.warning('折扣率必须在 0 到 1 之间');
           return;
+        }
+        if (f.type === 1 && f.thresholdAmount > 0 && f.offAmount >= f.thresholdAmount) {
+          this.$message.warning('减免金额需小于使用门槛');
+          return;
+        }
+        if (f.validRange && f.validRange.length === 2) {
+          if (new Date(f.validRange[1]).getTime() <= new Date(f.validRange[0]).getTime()) {
+            this.$message.warning('结束时间必须晚于开始时间');
+            return;
+          }
         }
         this.saving = true;
         createCouponTemplate({

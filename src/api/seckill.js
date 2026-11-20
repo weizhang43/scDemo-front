@@ -25,6 +25,15 @@ export function getSeckillDetail(id) {
   });
 }
 
+/** 顾客侧：已结束的历史秒杀活动。后端未就绪时空态兜底，不影响其他页签 */
+export function historySeckillList() {
+  return request({
+    url: '/product/seckill/history',
+    method: 'get',
+    skipGlobalError: true
+  });
+}
+
 /** 发布秒杀活动：{ pId, seckillPrice, seckillStock, startTime, endTime } */
 export function createSeckill(data) {
   return request({

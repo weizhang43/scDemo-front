@@ -88,7 +88,15 @@
           <template slot-scope="scope">
             <div class="table-actions">
               <el-button type="default" plain size="mini" icon="el-icon-document" @click="goOrder(scope.row.oId)">查看订单</el-button>
-              <el-button v-if="scope.row.status === 0" type="danger" plain size="mini" icon="el-icon-close" @click="handleCancel(scope.row)">撤销</el-button>
+              <el-button
+                v-if="scope.row.status === 3 || scope.row.status === 4"
+                type="warning"
+                plain
+                size="mini"
+                icon="el-icon-refresh-left"
+                @click="goOrder(scope.row.oId)"
+              >重新申请</el-button>
+              <el-button v-if="scope.row.status === 0" type="danger" plain size="mini" icon="el-icon-close" :loading="cancellingId === scope.row.id" :disabled="cancellingId !== null && cancellingId !== scope.row.id" @click="handleCancel(scope.row)">撤销</el-button>
             </div>
           </template>
         </el-table-column>
@@ -122,6 +130,7 @@ export default {
       statusFilter: null,
       tableData: [],
       loading: false,
+      cancellingId: null,
       pagination: {
         pageNo: 1,
         pageSize: 10,
@@ -170,17 +179,22 @@ export default {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
     },
     handleCancel(row) {
+      if (this.cancellingId !== null) return;
       this.$confirm(`确认撤销订单 ${row.orderNo || '#' + row.oId} 的售后申请吗？`, '撤销确认', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-        .then(() => cancelAfterSale(row.id))
+        .then(() => {
+          this.cancellingId = row.id;
+          return cancelAfterSale(row.id);
+        })
         .then(() => {
           this.$message.success('已撤销售后申请');
           this.fetchData();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.cancellingId = null; });
     },
     goOrder(oId) {
       this.$router.push(`/order/${oId}`);

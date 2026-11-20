@@ -862,7 +862,6 @@ export default {
   color: var(--color-price, #f56c6c);
   font-variant-numeric: tabular-nums;
 }
-</style>
 .product-gallery .sort-select .el-input__inner {
   border-radius: var(--radius-md);
   border-color: #e8ecf5;

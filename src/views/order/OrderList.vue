@@ -174,6 +174,7 @@ export default {
         total: 0
       },
       exporting: false,
+      cancellingId: null,
       shipDialogVisible: false,
       shipSubmitting: false,
       shipForm: {
@@ -266,19 +267,23 @@ export default {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
     },
     updateOrderStatus(id,status){
+      if (this.cancellingId !== null) return;
       this.$confirm('是否确认取消订单？取消后将回补库存。', '操作确认', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-          .then(() =>
-              updateOrderStatus(id, status).then(() => {
-                this.$message.success('操作成功');
-                this.fetchData();
-                this.fetchStatusCount();
-              })
-              .catch(() => {}))
-          .catch(() => {});
+          .then(() => {
+            this.cancellingId = id;
+            return updateOrderStatus(id, status);
+          })
+          .then(() => {
+            this.$message.success('操作成功');
+            this.fetchData();
+            this.fetchStatusCount();
+          })
+          .catch(() => {})
+          .finally(() => { this.cancellingId = null; });
     },
     goDetail(id) {
       this.$router.push(`/order/${id}`);

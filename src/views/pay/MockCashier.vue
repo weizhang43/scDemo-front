@@ -102,12 +102,25 @@ export default {
         });
     },
     handleSimulate(result) {
-      this.submitting = true;
-      simulatePay(this.$route.params.transactionId, result)
+      if (this.submitting) return;
+      const label = result === 'SUCCESS' ? '模拟支付成功' : '模拟支付失败';
+      this.$confirm(
+        `确认${label}？金额 ¥${this.formatAmount(this.txn && this.txn.amount)}，此操作将向商户发送支付通知。`,
+        '支付复核',
+        {
+          confirmButtonText: '确认',
+          cancelButtonText: '再想想',
+          type: result === 'SUCCESS' ? 'success' : 'warning'
+        }
+      )
+        .then(() => {
+          this.submitting = true;
+          return simulatePay(this.$route.params.transactionId, result);
+        })
         .then(res => {
           this.txn = res.daoResult || this.txn;
-          this.$message.success(result === 'SUCCESS' ? '已模拟支付成功，正在通知商户…' : '已模拟支付失败');
-          this.goBack();
+          // 停留在收银台展示结果态，用户可自行返回订单；不直接跳走
+          this.$message.success(result === 'SUCCESS' ? '支付成功，结果将异步通知商户' : '已模拟支付失败');
         })
         .catch(() => {
           this.fetchTxn();

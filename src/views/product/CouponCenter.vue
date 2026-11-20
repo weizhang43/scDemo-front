@@ -40,7 +40,7 @@
               size="small"
               round
               disabled
-            >已领完</el-button>
+            >{{ unavailableText(tpl) }}</el-button>
             <el-button
               v-else
               type="primary"
@@ -94,7 +94,8 @@ import { formatTime } from '../../utils/format';
 const UC_STATUS = {
   0: { label: '未使用', type: 'success' },
   1: { label: '已锁定', type: 'warning' },
-  2: { label: '已使用', type: 'info' }
+  2: { label: '已使用', type: 'info' },
+  3: { label: '已过期', type: 'danger' }
 };
 
 export default {
@@ -137,9 +138,21 @@ export default {
         .then(res => { this.mineList = res.dataList || []; })
         .finally(() => { this.loading = false; });
     },
+    /** 无余量、未到开始时间、已过结束时间都不可领取 */
     soldOut(tpl) {
       const remain = tpl.redisRemain == null ? tpl.remainCount : tpl.redisRemain;
-      return !remain || remain <= 0;
+      if (!remain || remain <= 0) return true;
+      const now = Date.now();
+      if (tpl.validStart && new Date(String(tpl.validStart).replace(/-/g, '/')).getTime() > now) return true;
+      if (tpl.validEnd && new Date(String(tpl.validEnd).replace(/-/g, '/')).getTime() < now) return true;
+      return false;
+    },
+    /** 券不可领的原因，用于按钮文案 */
+    unavailableText(tpl) {
+      const now = Date.now();
+      if (tpl.validStart && new Date(String(tpl.validStart).replace(/-/g, '/')).getTime() > now) return '未开始';
+      if (tpl.validEnd && new Date(String(tpl.validEnd).replace(/-/g, '/')).getTime() < now) return '已过期';
+      return '已领完';
     },
     num(v) {
       return Number(v || 0).toFixed(2).replace(/\.00$/, '');

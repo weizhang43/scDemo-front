@@ -24,3 +24,8 @@ export function getMonthlySales(params) {
     params: withMerchantScope(params)
   });
 }
+
+/** AI 评论情感分析 */
+export function getReviewSentiment() {
+  return request({ url: '/order/ai/review-sentiment', method: 'get' });
+}
