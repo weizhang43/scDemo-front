@@ -65,9 +65,9 @@
 
     <el-dialog
       :visible.sync="loginVisible"
-      width="520px"
-      top="12vh"
-      custom-class="portal-login-dialog"
+      width="440px"
+      top="8vh"
+      :custom-class="dialogClass"
       @closed="activeRole = null"
     >
       <LoginForm v-if="activeRole" :role="activeRole" />
@@ -107,7 +107,13 @@ export default {
   name: 'RolePortal',
   components: { LoginForm },
   data() { return { modules, actions, accentInks, loginVisible: false, activeRole: null }; },
-  computed: { roles() { return ROLES; } },
+  computed: {
+    roles() { return ROLES; },
+    dialogClass() {
+      const key = this.activeRole ? this.activeRole.key : 'customer';
+      return `portal-login-dialog portal-login-dialog--${key}`;
+    }
+  },
   methods: {
     openLogin(role) {
       this.activeRole = role;
@@ -231,39 +237,71 @@ export default {
 </style>
 
 <style>
+/* 登录弹框：深色卡片，沿用系统页面主题渐变，顶部叠加角色主题色光晕 */
 .portal-login-dialog {
-  --accent: #a5b4fc;
-  --accent-soft: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255,255,255,.22);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #344259 0%, #484a6a 48%, #366169 100%);
-  box-shadow: 0 24px 60px rgba(20, 35, 80, 0.5);
+  --accent: #0f9b8e;
+  --accent-ink: #3ec9ba;
+  --accent-soft: rgba(62, 201, 186, 0.18);
+  --accent-shadow: rgba(15, 155, 142, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 20px;
+  overflow: hidden;
+  background:
+    radial-gradient(130% 58% at 50% 0%, var(--accent-soft), rgba(255, 255, 255, 0) 72%),
+    linear-gradient(150deg, #2c3a52 0%, #3a3b59 52%, #2c5058 100%);
+  box-shadow: 0 32px 80px rgba(4, 8, 18, 0.62);
 }
-.portal-login-dialog .el-dialog__header { padding: 14px 20px 0; }
-.portal-login-dialog .el-dialog__headerbtn { top: 16px; right: 16px; }
-.portal-login-dialog .el-dialog__headerbtn .el-dialog__close { color: rgba(255,255,255,.7); }
+.portal-login-dialog--customer { --accent: #0f9b8e; --accent-ink: #3ec9ba; --accent-soft: rgba(62, 201, 186, 0.18); --accent-shadow: rgba(15, 155, 142, 0.42); }
+.portal-login-dialog--merchant { --accent: #e8850e; --accent-ink: #f7a94d; --accent-soft: rgba(247, 169, 77, 0.18); --accent-shadow: rgba(232, 133, 14, 0.42); }
+.portal-login-dialog--admin { --accent: #764ba2; --accent-ink: #b79ae8; --accent-soft: rgba(183, 154, 232, 0.18); --accent-shadow: rgba(118, 75, 162, 0.45); }
+
+/* 关闭按钮：浅色图标，hover 半透明圆底 */
+.portal-login-dialog .el-dialog__header { padding: 0; }
+.portal-login-dialog .el-dialog__headerbtn { top: 16px; right: 16px; width: 30px; height: 30px; border-radius: 50%; transition: background 0.2s; }
+.portal-login-dialog .el-dialog__headerbtn:hover { background: rgba(255, 255, 255, 0.12); }
+.portal-login-dialog .el-dialog__headerbtn .el-dialog__close { color: rgba(255, 255, 255, 0.65); font-size: 17px; }
 .portal-login-dialog .el-dialog__headerbtn:hover .el-dialog__close { color: #fff; }
-.portal-login-dialog .el-dialog__body { padding: 8px 34px 30px; }
-.portal-login-dialog .role-badge { color: #dbe3ff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); }
-.portal-login-dialog .form-kicker { color: #c7d2fe; }
-.portal-login-dialog .brand-title { color: #fff; }
-.portal-login-dialog .brand-subtitle { color: rgba(226,232,244,.85); }
-.portal-login-dialog .auth-form .el-form-item__label { color: rgba(235,240,250,.92); }
-.portal-login-dialog .auth-form .el-input__inner { border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.12); color: #fff; }
-.portal-login-dialog .auth-form .el-input__inner::placeholder { color: rgba(226,232,244,.55); }
-.portal-login-dialog .auth-form .el-input__inner:hover { border-color: rgba(255,255,255,.55); }
-.portal-login-dialog .auth-form .el-input__inner:focus { border-color: #a5b4fc; background: rgba(255,255,255,.16); box-shadow: 0 0 0 3px rgba(165,180,252,.25); }
-.portal-login-dialog .auth-form .el-input__prefix { color: rgba(226,232,244,.7); }
-.portal-login-dialog .auth-footer { color: rgba(226,232,244,.8); }
-.portal-login-dialog .auth-footer .footer-sep { color: rgba(255,255,255,.35); }
-.portal-login-dialog .auth-footer .auth-link { color: #c7d2fe; }
-.portal-login-dialog .auth-footer .auth-link:hover, .portal-login-dialog .auth-footer .auth-link:focus { color: #dbe3fe; }
-.portal-login-dialog .auth-form .auth-submit-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; }
+
+/* 主体留白 */
+.portal-login-dialog .el-dialog__body { padding: 32px 34px 24px; }
+
+/* 角色徽章：深色玻璃底 + 角色亮色文字 */
+.portal-login-dialog .role-badge { padding: 7px 14px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); box-shadow: none; color: var(--accent-ink); }
+
+/* 标题区 */
+.portal-login-dialog .brand { margin-bottom: 24px; }
+.portal-login-dialog .form-kicker { color: var(--accent-ink); letter-spacing: 2.5px; }
+.portal-login-dialog .brand-title { font-size: 27px; color: #f5f7fa; }
+.portal-login-dialog .brand-subtitle { color: rgba(226, 232, 240, 0.72); }
+
+/* 表单控件：深色半透明输入框，聚焦角色亮色描边 + 光晕 */
+.portal-login-dialog .auth-form .el-form-item { margin-bottom: 18px; }
+.portal-login-dialog .auth-form .el-form-item__label { color: rgba(235, 240, 250, 0.88); }
+.portal-login-dialog .auth-form .el-input__inner { border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #f2f5f9; }
+.portal-login-dialog .auth-form .el-input__inner::placeholder { color: rgba(226, 232, 244, 0.42); }
+.portal-login-dialog .auth-form .el-input__inner:hover { border-color: rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.1); }
+.portal-login-dialog .auth-form .el-input__inner:focus { border-color: var(--accent-ink); background: rgba(255, 255, 255, 0.12); box-shadow: 0 0 0 3px var(--accent-soft); }
+.portal-login-dialog .auth-form .el-input__icon { line-height: 46px; color: rgba(226, 232, 244, 0.55); }
+.portal-login-dialog .captcha-img, .portal-login-dialog .captcha-placeholder { border-radius: 10px; }
+.portal-login-dialog .captcha-img { border-color: rgba(255, 255, 255, 0.25); }
+.portal-login-dialog .captcha-placeholder { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.08); color: rgba(226, 232, 244, 0.6); }
+
+/* 登录按钮：角色主题色 + 同色系投影 */
+.portal-login-dialog .auth-form .action { margin-top: 8px; }
+.portal-login-dialog .auth-form .auth-submit-btn { height: 46px; border-radius: 10px; background: var(--accent); font-size: 15px; letter-spacing: 6px; box-shadow: 0 8px 18px var(--accent-shadow); }
 .portal-login-dialog .auth-form .auth-submit-btn:hover,
-.portal-login-dialog .auth-form .auth-submit-btn:focus { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); filter: brightness(1.1); }
-.portal-login-dialog .form-privacy { color: rgba(214,222,240,.68); }
+.portal-login-dialog .auth-form .auth-submit-btn:focus { background: var(--accent); box-shadow: 0 10px 24px var(--accent-shadow); filter: brightness(1.12); }
+
+/* 底部链接与隐私提示 */
+.portal-login-dialog .auth-footer { margin-top: 4px; color: rgba(226, 232, 244, 0.68); }
+.portal-login-dialog .auth-footer .footer-sep { color: rgba(255, 255, 255, 0.3); }
+.portal-login-dialog .auth-footer .auth-link { color: var(--accent-ink); }
+.portal-login-dialog .auth-footer .auth-link:hover,
+.portal-login-dialog .auth-footer .auth-link:focus { color: var(--accent-ink); }
+.portal-login-dialog .form-privacy { margin-top: 18px; color: rgba(214, 222, 240, 0.5); }
+
 @media (max-width: 768px) {
-  .portal-login-dialog { width: calc(100vw - 32px) !important; }
-  .portal-login-dialog .el-dialog__body { padding: 8px 24px 24px; }
+  .portal-login-dialog { width: calc(100vw - 32px) !important; border-radius: 16px; }
+  .portal-login-dialog .el-dialog__body { padding: 26px 22px 20px; }
 }
 </style>
