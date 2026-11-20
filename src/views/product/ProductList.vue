@@ -7,8 +7,8 @@
           <span class="header-meta">共 {{ pagination.total }} 条</span>
         </div>
         <div class="header-actions">
-          <el-button type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增商品</el-button>
-          <el-button type="info" size="small" icon="el-icon-download" :disabled="exporting" @click="handleExport">
+          <el-button size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增商品</el-button>
+          <el-button size="small" icon="el-icon-download" class="action-export" :disabled="exporting" @click="handleExport">
             {{ exporting ? `导出中 ${exportProgress}%` : '导出' }}
           </el-button>
           <el-button v-if="exporting" type="danger" size="small" icon="el-icon-close" @click="handleCancelExport">取消</el-button>
@@ -52,7 +52,7 @@
             />
           </el-form-item>
           <div class="search-actions">
-            <el-button type="primary" size='small' icon="el-icon-search" @click="handleSearch">搜索</el-button>
+            <el-button size="small" icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
             <el-button size='small' icon="el-icon-refresh-right" @click="handleReset">重置</el-button>
           </div>
         </div>

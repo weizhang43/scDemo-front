@@ -6,7 +6,7 @@
           <span class="card-title">数据字典</span>
         </div>
         <div>
-          <el-button type="primary" icon="el-icon-plus" @click="openTypeAdd">新增</el-button>
+          <el-button icon="el-icon-plus" class="action-add" @click="openTypeAdd">新增</el-button>
         </div>
       </div>
 
@@ -18,7 +18,7 @@
           <el-input v-model="searchForm.dictType" placeholder="搜索字典编码" clearable style="width:180px;" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" icon="el-icon-search" @click="handleSearch">搜索</el-button>
+          <el-button icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
           <el-button icon="el-icon-refresh-left" @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>
@@ -54,7 +54,7 @@
             <div class="table-actions">
               <el-button type="default" plain size="mini" icon="el-icon-edit" @click="openTypeEdit(scope.row)">编辑</el-button>
               <el-button type="default" plain size="mini" icon="el-icon-setting" @click="goDictData(scope.row)">管理</el-button>
-              <el-button type="danger" plain size="mini" icon="el-icon-delete" @click="handleDeleteType(scope.row)">删除</el-button>
+              <el-button type="danger" plain size="mini" icon="el-icon-delete" class="action-delete" @click="handleDeleteType(scope.row)">删除</el-button>
             </div>
           </template>
         </el-table-column>

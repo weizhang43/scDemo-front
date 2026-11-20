@@ -27,6 +27,14 @@
   --color-action-delete-hover: #b91c1c;
   --color-action-delete-active: #991b1b;
   --color-action-delete-light: #fef2f2;
+  --color-action-search: var(--color-primary);
+  --color-action-search-hover: #7d92ee;
+  --color-action-search-active: #5c71d3;
+  --color-action-search-light: rgba(102, 126, 234, 0.08);
+  --color-action-export: #475569;
+  --color-action-export-hover: #334155;
+  --color-action-export-active: #1e293b;
+  --color-action-export-light: #f1f5f9;
 
   /* 灰阶（文字） */
   --text-title: #1f2733;

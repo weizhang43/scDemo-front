@@ -12,7 +12,7 @@
             <el-option label="发布" :value="1" />
             <el-option label="草稿" :value="0" />
           </el-select>
-          <el-button type="primary" size="small" icon="el-icon-search" @click="handleSearch">搜索</el-button>
+          <el-button size="small" icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
           <el-button type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">发布通知</el-button>
         </div>
       </div>
@@ -280,10 +280,14 @@ export default {
     },
     toggleStatus(row) {
       const next = row.status === 1 ? 0 : 1;
-      changeNoticeStatus(row.noticeId, next).then(() => {
-        this.$message.success(next === 1 ? '已发布' : '已下架');
-        this.fetchList();
-      });
+      const action = next === 1 ? '发布' : '下架';
+      this.$confirm(`确认${action}通知 [${row.title}]？`, '操作确认', { type: 'warning' })
+        .then(() => changeNoticeStatus(row.noticeId, next))
+        .then(() => {
+          this.$message.success(next === 1 ? '已发布' : '已下架');
+          this.fetchList();
+        })
+        .catch(() => {});
     },
     handleDelete(row) {
       this.$confirm(`确认删除通知 [${row.title}]?`, '提示', { type: 'warning' })

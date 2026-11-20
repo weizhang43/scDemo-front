@@ -15,6 +15,8 @@ export function login(data) {
   if (data.uType !== undefined && data.uType !== null) {
     params.append('uType', data.uType);
   }
+  if (data.captchaKey) params.append('captchaKey', data.captchaKey);
+  if (data.captchaCode) params.append('captchaCode', data.captchaCode);
   return request({
     url: '/user/login',
     method: 'post',

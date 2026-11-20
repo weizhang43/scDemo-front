@@ -106,7 +106,7 @@
             <div class="mobile-cart-actions">
               <el-input-number v-model="row.quantity" :min="1" :max="row.stock || 1" :disabled="!row.available" size="mini" controls-position="right" @change="handleQuantityChange(row)" />
               <el-button v-if="row.exceedStock" type="warning" plain size="mini" @click="clampQuantity(row)">调整为 {{ row.stock }} 件</el-button>
-              <el-button type="danger" plain size="mini" icon="el-icon-delete" @click="handleDelete(row)">删除</el-button>
+              <el-button type="danger" plain size="mini" icon="el-icon-delete" class="action-delete" @click="handleDelete(row)">删除</el-button>
             </div>
           </div>
         </div>

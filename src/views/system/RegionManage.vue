@@ -5,7 +5,7 @@
         <div class="header-left"><span class="card-title">区域维护</span></div>
         <div class="header-actions">
           <el-input v-model="keyword" placeholder="输入名称关键字检索" clearable size="small" style="width:220px;" @input="onSearch" />
-          <el-button type="primary" size="small" icon="el-icon-plus" @click="openAdd(null)">新增省份</el-button>
+          <el-button size="small" icon="el-icon-plus" class="action-add" @click="openAdd(null)">新增省份</el-button>
           <el-button type="default" size="small" icon="el-icon-magic-stick" @click="handleInit">初始化省市区数据</el-button>
         </div>
       </div>
@@ -41,7 +41,7 @@
           <template slot-scope="scope">
             <el-button v-if="scope.row.level < 3" type="text" size="mini" icon="el-icon-plus" @click="openAdd(scope.row)">添加下级</el-button>
             <el-button type="text" size="mini" icon="el-icon-edit" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button type="text" size="mini" icon="el-icon-delete" class="btn-danger" @click="handleDelete(scope.row)">删除</el-button>
+            <el-button type="danger" plain size="mini" icon="el-icon-delete" class="action-delete" @click="handleDelete(scope.row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

@@ -9,6 +9,13 @@
     <el-form ref="form" :model="loginForm" :rules="loginRules" label-position="top" class="login-form auth-form" @submit.native.prevent="handleLogin">
       <el-form-item label="用户名" prop="uName" class="field"><el-input v-model="loginForm.uName" autocomplete="username" placeholder="请输入用户名" prefix-icon="el-icon-user" /></el-form-item>
       <el-form-item label="密码" prop="password" class="field"><el-input v-model="loginForm.password" type="password" autocomplete="current-password" show-password placeholder="请输入密码" prefix-icon="el-icon-lock" /></el-form-item>
+      <el-form-item label="图形验证码" prop="captchaCode" class="field">
+        <div class="captcha-row">
+          <el-input v-model="loginForm.captchaCode" autocomplete="off" placeholder="请输入图中字符" prefix-icon="el-icon-picture-outline" maxlength="6" @keyup.enter.native="handleLogin" />
+          <img v-if="captchaImg" :src="captchaImg" class="captcha-img" alt="点击刷新验证码" role="button" tabindex="0" @click="refreshCaptcha" @keyup.enter="refreshCaptcha" />
+          <div v-else class="captcha-placeholder" role="button" tabindex="0" @click="refreshCaptcha" @keyup.enter="refreshCaptcha"><i class="el-icon-refresh-right" /></div>
+        </div>
+      </el-form-item>
       <el-form-item class="action"><el-button native-type="submit" type="primary" :loading="loading" class="auth-submit-btn">{{ loading ? '正在验证…' : '登录' }}</el-button></el-form-item>
       <div class="auth-footer"><router-link to="/forgot-password" class="auth-link link--forgot">忘记密码？</router-link><template v-if="role.canRegister"><span class="footer-sep">|</span>还没有账号？<router-link :to="{ path: '/register', query: { uType: role.uType } }" class="auth-link">去注册</router-link></template></div>
     </el-form>
@@ -18,6 +25,7 @@
 
 <script>
 import { login } from '../../api/user';
+import { getCaptcha } from '../../api/captcha';
 import { getMyPerms } from '../../api/userRole';
 import { landingFor } from '../../router/menuConfig';
 
@@ -28,21 +36,55 @@ export default {
   },
   data() {
     return {
-      loginForm: { uName: '', password: '' },
+      loginForm: { uName: '', password: '', captchaCode: '' },
+      captchaKey: '',
+      captchaImg: '',
+      captchaLoading: false,
       loginRules: {
         uName: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-        password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+        password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+        captchaCode: [
+          { required: true, message: '请输入图形验证码', trigger: 'blur' },
+          { min: 4, max: 6, message: '验证码长度 4-6 位', trigger: 'blur' }
+        ]
       },
       loading: false
     };
   },
+  mounted() {
+    this.refreshCaptcha();
+  },
   methods: {
+    refreshCaptcha() {
+      if (this.captchaLoading) return;
+      this.captchaLoading = true;
+      getCaptcha()
+        .then(res => {
+          const data = (res && res.daoResult) || {};
+          this.captchaKey = data.captchaKey || '';
+          this.captchaImg = data.img || '';
+          if (!this.captchaKey || !this.captchaImg) {
+            this.$message.error('验证码加载失败');
+          }
+        })
+        .catch(() => {
+          // 响应拦截器已统一弹错
+          this.captchaKey = '';
+          this.captchaImg = '';
+        })
+        .finally(() => { this.captchaLoading = false; });
+    },
     handleLogin() {
       if (this.loading) return;
       this.$refs.form.validate(valid => {
         if (!valid || this.loading) return;
         this.loading = true;
-        login({ ...this.loginForm, uType: this.role.uType }).then(res => {
+        login({
+          ...this.loginForm,
+          uType: this.role.uType,
+          captchaKey: this.captchaKey,
+          captchaCode: this.loginForm.captchaCode
+        }).then(res => {
           const result = res.daoResult || {};
           this.$store.commit('SET_TOKEN', result.token);
           this.$store.commit('SET_USER', result.user || {});
@@ -53,7 +95,11 @@ export default {
               this.$message.success('登录成功');
               this.$router.push(landingFor((result.user || {}).uType));
             });
-        }).catch(() => {}).finally(() => { this.loading = false; });
+        }).catch(() => {
+          // 验证码一次性：登录失败后清空输入并刷新
+          this.loginForm.captchaCode = '';
+          this.refreshCaptcha();
+        }).finally(() => { this.loading = false; });
       });
     }
   }
@@ -72,4 +118,35 @@ export default {
 .footer-sep { margin: 0 8px; color: #d5d8da; }
 .link--forgot { color: var(--accent); }
 .form-privacy { margin-top: 20px; color: #a1a7ad; text-align: center; font-size: 11px; }
+
+.captcha-row { display: flex; align-items: center; gap: 10px; }
+.captcha-row .el-input { flex: 1 1 auto; }
+.captcha-img {
+  height: 46px;
+  width: 110px;
+  flex: 0 0 110px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #dcd9d1;
+  object-fit: cover;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.18s, filter 0.18s;
+}
+.captcha-img:hover { border-color: var(--accent, #667eea); filter: brightness(1.05); }
+.captcha-placeholder {
+  height: 46px;
+  width: 110px;
+  flex: 0 0 110px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed #c4cad2;
+  background: #f5f6f8;
+  color: #9aa2aa;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s;
+}
+.captcha-placeholder:hover { border-color: var(--accent, #667eea); color: var(--accent, #667eea); }
 </style>

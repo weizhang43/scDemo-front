@@ -9,7 +9,7 @@
         </div>
         <div class="header-actions">
           <el-button type="default" plain size="mini" icon="el-icon-refresh" class="toolbar-action" @click="fetchTree">刷新</el-button>
-          <el-button type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd(null)">新增一级分类</el-button>
+          <el-button size="small" icon="el-icon-plus" class="action-add" @click="openAdd(null)">新增一级分类</el-button>
         </div>
       </div>
 

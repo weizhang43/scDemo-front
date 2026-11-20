@@ -27,7 +27,7 @@
           />
         </el-form-item>
         <el-form-item class="search-actions">
-          <el-button size="small" type="primary" icon="el-icon-search" @click="handleSearch">搜索</el-button>
+          <el-button size="small" icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
           <el-button size="small" icon="el-icon-refresh-right" @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>

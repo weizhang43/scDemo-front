@@ -128,6 +128,33 @@
 .action-edit-icon { color: var(--color-action-edit); }
 .action-delete-icon { color: var(--color-action-delete); }
 
+/* 查询 / 导出 语义按钮 */
+.action-search.el-button { color: #fff; background-color: var(--color-action-search); border-color: var(--color-action-search); }
+.action-search.el-button:hover,
+.action-search.el-button:focus { background-color: var(--color-action-search-hover); border-color: var(--color-action-search-hover); }
+.action-search.el-button:active { background-color: var(--color-action-search-active); border-color: var(--color-action-search-active); }
+.action-search.el-button.is-plain { color: var(--color-action-search); background: transparent; border-color: var(--color-action-search); }
+.action-search.el-button.is-plain:hover,
+.action-search.el-button.is-plain:focus { color: #fff; background: var(--color-action-search); border-color: var(--color-action-search); }
+.action-search.el-button--text { color: var(--color-action-search); background: transparent; border-color: transparent; }
+.action-search.el-button--text:hover,
+.action-search.el-button--text:focus { color: var(--color-action-search-hover); background: var(--color-action-search-light); }
+
+.action-export.el-button { color: #fff; background-color: var(--color-action-export); border-color: var(--color-action-export); }
+.action-export.el-button:hover,
+.action-export.el-button:focus { background-color: var(--color-action-export-hover); border-color: var(--color-action-export-hover); }
+.action-export.el-button:active { background-color: var(--color-action-export-active); border-color: var(--color-action-export-active); }
+.action-export.el-button.is-plain { color: var(--color-action-export); background: transparent; border-color: var(--color-action-export); }
+.action-export.el-button.is-plain:hover,
+.action-export.el-button.is-plain:focus { color: #fff; background: var(--color-action-export); border-color: var(--color-action-export); }
+.action-export.el-button--text { color: var(--color-action-export); background: transparent; border-color: transparent; }
+.action-export.el-button--text:hover,
+.action-export.el-button--text:focus { color: var(--color-action-export-hover); background: var(--color-action-export-light); }
+
+/* 工具栏通用：新增/查询/导出等按钮水平排布 */
+.toolbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar-actions .el-button { margin-left: 0 !important; }
+
 /* 链接 */
 .el-link.el-link--primary {
   color: var(--color-primary);

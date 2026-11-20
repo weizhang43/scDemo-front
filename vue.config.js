@@ -10,6 +10,10 @@ module.exports = {
         changeOrigin: true,
         ws: true
       },
+      '/captcha': {
+        target: 'http://localhost:8000',
+        changeOrigin: true
+      },
       '/product': {
         target: 'http://localhost:8000',
         changeOrigin: true

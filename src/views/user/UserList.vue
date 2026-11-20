@@ -7,8 +7,8 @@
           <span class="header-meta">共 {{ pagination.total }} 条</span>
         </div>
         <div class="header-actions">
-          <el-button type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增用户</el-button>
-          <el-button type="info" size="small" icon="el-icon-download" :loading="exporting" @click="handleExport">导出</el-button>
+          <el-button size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增用户</el-button>
+          <el-button size="small" icon="el-icon-download" class="action-export" :loading="exporting" @click="handleExport">导出</el-button>
         </div>
       </div>
       <el-form :inline="true" :model="searchForm" class="search-form">
@@ -34,7 +34,7 @@
           />
         </el-form-item>
         <el-form-item class="search-actions">
-          <el-button size="small" type="primary" icon="el-icon-search" @click="handleSearch">搜索</el-button>
+          <el-button size="small" icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
           <el-button size="small" icon="el-icon-refresh-right" @click="handleReset">重置</el-button>
         </el-form-item>
       </el-form>

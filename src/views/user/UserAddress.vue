@@ -9,7 +9,7 @@
           </span>
         </div>
         <div>
-          <el-button type="primary" icon="el-icon-plus" class="action-add" @click="openAdd">新增地址</el-button>
+          <el-button icon="el-icon-plus" class="action-add" @click="openAdd">新增地址</el-button>
           <el-button v-if="!self" type="default" plain icon="el-icon-back" @click="goBack">返回</el-button>
         </div>
       </div>
@@ -206,8 +206,10 @@ export default {
       });
     },
     handleSetDefault(row) {
-      const req = this.self ? setMyDefaultAddress(row.aId) : setDefaultAddress(row.aId, this.uId);
-      req.then(() => { this.$message.success('已设为默认'); this.fetchData(); }).catch(() => {});
+      this.$confirm(`确认将「${row.consignee} ${row.phone}」设为默认地址？原默认地址将被替换。`, '设为默认', { type: 'warning' })
+        .then(() => (this.self ? setMyDefaultAddress(row.aId) : setDefaultAddress(row.aId, this.uId)))
+        .then(() => { this.$message.success('已设为默认'); this.fetchData(); })
+        .catch(() => {});
     },
     handleDelete(row) {
       this.$confirm('确认删除该收货地址吗？', '删除确认', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })

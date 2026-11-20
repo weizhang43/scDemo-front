@@ -31,7 +31,7 @@
               </div>
             </template>
           </el-autocomplete>
-          <el-button type="primary" icon="el-icon-search" @click="handleSearch">搜索</el-button>
+          <el-button icon="el-icon-search" class="action-search" :loading="loading" @click="handleSearch">搜索</el-button>
           <el-button icon="el-icon-refresh-left" @click="handleReset">重置</el-button>
         </div>
         <div class="filter-row">

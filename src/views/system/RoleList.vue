@@ -7,7 +7,7 @@
           <span class="header-meta">共 {{ tableData.length }} 个角色</span>
         </div>
         <div class="header-actions">
-          <el-button type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增角色</el-button>
+          <el-button size="small" icon="el-icon-plus" class="action-add" @click="openAdd">新增角色</el-button>
         </div>
       </div>
 
