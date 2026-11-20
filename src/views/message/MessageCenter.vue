@@ -136,7 +136,7 @@ export default {
       };
       if (this.activeTab === 'unread') params.isRead = 0;
       getMessagePage(params).then(res => {
-        const page = (res && res.dataList && res.dataList[0]) || {};
+        const page = (res && res.daoResult) || {};
         this.tableData = page.records || [];
         this.pagination.total = Number(page.total) || 0;
       }).finally(() => {

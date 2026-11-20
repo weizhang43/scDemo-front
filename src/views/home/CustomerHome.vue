@@ -1,11 +1,11 @@
 <template>
   <div class="customer-home">
-    <!-- 顶部横幅：欢迎 + 搜索 + 快捷入口 + 公告轮播 -->
+    <!-- 顶部横幅：上层 欢迎/搜索/公告，下层 彩色图标快捷入口 -->
     <div class="hero">
-      <div class="hero-left">
-        <div class="hero-hi">Hi，{{ username }} 👋</div>
-        <div class="hero-sub-row">
-          <span class="hero-sub">发现好物，从这里开始</span>
+      <div class="hero-top">
+        <div class="hero-left">
+          <div class="hero-hi">Hi，{{ username }} 👋</div>
+          <div class="hero-sub">发现好物，从这里开始</div>
           <div class="hero-search">
             <el-input
               v-model="keyword"
@@ -18,32 +18,32 @@
             </el-input>
           </div>
         </div>
-        <div class="hero-entries">
-          <router-link to="/gallery" class="entry entry-primary">
-            <i class="el-icon-goods entry-ico" />
-            <span>逛商城</span>
-          </router-link>
-          <router-link to="/cart" class="entry">
-            <el-badge :value="cartCount || undefined" :max="99" class="entry-badge">
-              <i class="el-icon-shopping-cart-2 entry-ico" />
-            </el-badge>
-            <span>购物车</span>
-          </router-link>
-          <router-link to="/coupons" class="entry">
-            <el-badge :value="myCouponCount || undefined" :max="99" class="entry-badge">
-              <i class="el-icon-s-ticket entry-ico" />
-            </el-badge>
-            <span>我的券</span>
-          </router-link>
-          <router-link to="/my-orders" class="entry" :class="{ 'entry-warn': unpaidCount > 0 }">
-            <el-badge :value="unpaidCount || undefined" :max="99" class="entry-badge">
-              <i class="el-icon-wallet entry-ico" />
-            </el-badge>
-            <span>待付款</span>
-          </router-link>
-        </div>
+        <NoticeCarousel ref="notices" height="150px" class="hero-media" />
       </div>
-      <NoticeCarousel ref="notices" height="196px" class="hero-media" />
+      <div class="hero-entries">
+        <router-link to="/gallery" class="hentry">
+          <span class="hentry-ico ico-mall"><i class="el-icon-goods" /></span>
+          <span>逛商城</span>
+        </router-link>
+        <router-link to="/cart" class="hentry">
+          <el-badge :value="cartCount || undefined" :max="99" class="hentry-badge">
+            <span class="hentry-ico ico-cart"><i class="el-icon-shopping-cart-2" /></span>
+          </el-badge>
+          <span>购物车</span>
+        </router-link>
+        <router-link to="/coupons" class="hentry">
+          <el-badge :value="myCouponCount || undefined" :max="99" class="hentry-badge">
+            <span class="hentry-ico ico-coupon"><i class="el-icon-s-ticket" /></span>
+          </el-badge>
+          <span>我的券</span>
+        </router-link>
+        <router-link to="/my-orders" class="hentry">
+          <el-badge :value="unpaidCount || undefined" :max="99" class="hentry-badge">
+            <span class="hentry-ico ico-order"><i class="el-icon-wallet" /></span>
+          </el-badge>
+          <span>待付款</span>
+        </router-link>
+      </div>
     </div>
 
     <!-- 我的待办（横条，有待办才显示） -->
@@ -67,6 +67,49 @@
         <el-button type="primary" size="mini" round plain @click="go('/my-orders')">查看</el-button>
       </div>
     </div>
+
+    <!-- 新品推荐（通栏货架） -->
+    <el-card class="section-card newest-card" shadow="never">
+      <div slot="header" class="card-header">
+        <span class="card-title"><i class="el-icon-goods accent-purple" /> 新品推荐</span>
+        <el-button type="default" plain size="mini" icon="el-icon-goods" class="btn-more" @click="go('/gallery')">更多商品</el-button>
+      </div>
+      <el-row v-if="newest.length" :gutter="16" class="goods-row">
+        <el-col v-for="item in newest" :key="item.pId" :md="6" :sm="12" :xs="12">
+          <div
+            class="goods-card"
+            role="button"
+            tabindex="0"
+            :aria-label="`查看商品 ${item.pName}`"
+            :class="{ 'goods-card--disabled': isSoldOut(item) }"
+            @click="goBuy(item.pId)"
+            @keyup.enter="goBuy(item.pId)"
+            @keyup.space.prevent="goBuy(item.pId)"
+          >
+            <div class="goods-image-wrap">
+              <el-image v-if="item.imageUrl" :src="item.imageUrl" fit="cover" class="goods-image">
+                <div slot="error" class="goods-image-fallback"><i class="el-icon-picture-outline" /></div>
+              </el-image>
+              <div v-else class="goods-image-fallback"><i class="el-icon-picture-outline" /></div>
+              <div v-if="isSoldOut(item)" class="sold-out-mask">已售罄</div>
+              <div v-else class="new-badge">NEW</div>
+            </div>
+            <div class="goods-body">
+              <div class="goods-name" :title="item.pName">{{ item.pName }}</div>
+              <div class="goods-foot">
+                <span class="price-text">
+                  ¥ {{ priceOf(item) }}
+                  <span v-if="item.discount" class="price-origin">¥ {{ item.price }}</span>
+                </span>
+                <span class="goods-stock">库存 {{ item.stock == null ? '-' : item.stock }}</span>
+              </div>
+            </div>
+          </div>
+        </el-col>
+      </el-row>
+      <div v-else-if="loadingNewest" class="newest-loading" v-loading="true"></div>
+      <el-empty v-else description="暂无上新商品" :image-size="90" />
+    </el-card>
 
     <!-- 秒杀 + 领券 并排 -->
     <div class="promo-row">
@@ -160,49 +203,6 @@
       </div>
     </el-card>
     </div>
-
-    <!-- 新品推荐（通栏货架） -->
-    <el-card class="section-card newest-card" shadow="never">
-      <div slot="header" class="card-header">
-        <span class="card-title"><i class="el-icon-goods accent-purple" /> 新品推荐</span>
-        <el-button type="default" plain size="mini" icon="el-icon-goods" class="btn-more" @click="go('/gallery')">更多商品</el-button>
-      </div>
-      <el-row v-if="newest.length" :gutter="16" class="goods-row">
-        <el-col v-for="item in newest" :key="item.pId" :md="6" :sm="12" :xs="12">
-          <div
-            class="goods-card"
-            role="button"
-            tabindex="0"
-            :aria-label="`查看商品 ${item.pName}`"
-            :class="{ 'goods-card--disabled': isSoldOut(item) }"
-            @click="goBuy(item.pId)"
-            @keyup.enter="goBuy(item.pId)"
-            @keyup.space.prevent="goBuy(item.pId)"
-          >
-            <div class="goods-image-wrap">
-              <el-image v-if="item.imageUrl" :src="item.imageUrl" fit="cover" class="goods-image">
-                <div slot="error" class="goods-image-fallback"><i class="el-icon-picture-outline" /></div>
-              </el-image>
-              <div v-else class="goods-image-fallback"><i class="el-icon-picture-outline" /></div>
-              <div v-if="isSoldOut(item)" class="sold-out-mask">已售罄</div>
-              <div v-else class="new-badge">NEW</div>
-            </div>
-            <div class="goods-body">
-              <div class="goods-name" :title="item.pName">{{ item.pName }}</div>
-              <div class="goods-foot">
-                <span class="price-text">
-                  ¥ {{ priceOf(item) }}
-                  <span v-if="item.discount" class="price-origin">¥ {{ item.price }}</span>
-                </span>
-                <span class="goods-stock">库存 {{ item.stock == null ? '-' : item.stock }}</span>
-              </div>
-            </div>
-          </div>
-        </el-col>
-      </el-row>
-      <div v-else-if="loadingNewest" class="newest-loading" v-loading="true"></div>
-      <el-empty v-else description="暂无上新商品" :image-size="90" />
-    </el-card>
 
     <!-- 榜单双列 -->
     <div class="rank-row">
@@ -485,22 +485,16 @@ export default {
 
 <style scoped>
 .customer-home { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; }
-.newest-card { order: 1; }
-.promo-row { order: 2; }
-.rank-row { order: 3; }
 
-/* 顶部横幅：左侧欢迎/搜索/入口 + 右侧公告轮播 */
+/* 顶部横幅：一体式品牌 Banner，上下两层 */
 .hero {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 26px;
-  padding: 22px 24px;
+  padding: 24px 26px 18px;
   margin-bottom: 16px;
   border-radius: var(--radius-lg);
   color: #fff;
   background: var(--gradient-topbar);
-  box-shadow: 0 8px 24px rgba(30, 60, 114, 0.25);
+  box-shadow: 0 10px 28px rgba(30, 60, 114, 0.28);
   overflow: hidden;
 }
 .hero::before {
@@ -514,57 +508,91 @@ export default {
   background: radial-gradient(circle, rgba(255, 255, 255, 0.12), transparent 70%);
   pointer-events: none;
 }
+.hero::after {
+  content: '';
+  position: absolute;
+  bottom: -90px;
+  left: -60px;
+  width: 250px;
+  height: 250px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(102, 126, 234, 0.3), transparent 70%);
+  pointer-events: none;
+}
+.hero-top { position: relative; display: flex; align-items: center; gap: 26px; }
 .hero-left {
-  flex: 1.5 1 450px;
-  min-width: 300px;
+  flex: 1.5 1 420px;
+  min-width: 280px;
   position: relative;
 }
-.hero-hi { font-size: 24px; font-weight: 700; letter-spacing: 0.3px; }
-.hero-sub-row { display: flex; align-items: center; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
-.hero-sub { font-size: 13px; opacity: 0.8; white-space: nowrap; flex-shrink: 0; }
-.hero-search { flex: 1; min-width: 220px; max-width: 380px; }
-.hero-search >>> .el-input__inner { border: none; border-radius: 8px 0 0 8px; }
+.hero-hi { font-size: 26px; font-weight: 700; letter-spacing: 0.3px; }
+.hero-sub { margin-top: 6px; font-size: 13px; opacity: 0.85; }
+/* 胶囊搜索框：整体柔和投影，右端品牌渐变按钮 */
+.hero-search { margin-top: 16px; max-width: 440px; }
+.hero-search >>> .el-input-group { border-radius: 999px; box-shadow: 0 6px 18px rgba(15, 30, 60, 0.2); }
+.hero-search >>> .el-input__inner {
+  height: 44px;
+  line-height: 44px;
+  border: none;
+  border-radius: 999px 0 0 999px;
+  background: rgba(255, 255, 255, 0.97);
+  font-size: 14px;
+}
+.hero-search >>> .el-input__prefix { left: 14px; color: #8a93a4; }
+.hero-search >>> .el-input__icon { line-height: 44px; }
 .hero-search >>> .el-input-group__append {
   border: none;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 999px 999px 0;
   background: var(--gradient-brand);
   color: #fff;
   font-weight: 600;
 }
-.hero-entries { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
-.entry {
-  color: inherit;
-  text-decoration: none;
+/* 快捷入口：融入 Banner 底部，玻璃拟态横排 + 彩色渐变图标 */
+.hero-entries {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.hentry {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 15px;
-  border-radius: 999px;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
   font-size: 13px;
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  cursor: pointer;
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.2s ease;
 }
-.entry:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.26); }
-.entry.entry-primary { background: #fff; color: #254178; font-weight: 700; }
-.entry:focus-visible, .seckill-item:focus-visible, .goods-card:focus-visible, .rank-item:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
-.entry.entry-warn { background: rgba(245, 108, 108, 0.32); border-color: rgba(245, 108, 108, 0.5); }
-.entry-ico { font-size: 17px; }
-/* 角标挂在整个入口胶囊的右上角：取消 el-badge 自身定位，让 sup 锚到 .entry */
-.entry { position: relative; }
-.entry-badge { position: static; }
-.entry-badge >>> .el-badge__content {
-  top: -8px;
-  right: -8px;
-  transform: none;
-  border: none;
-  background: #ffd166;
-  color: #1e3c72;
-  font-weight: 700;
-  z-index: 1;
-  box-shadow: 0 2px 6px rgba(30, 60, 114, 0.35);
+.hentry:hover { background: rgba(255, 255, 255, 0.16); transform: translateY(-2px); }
+.hentry-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  font-size: 19px;
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(10, 20, 45, 0.25);
 }
+.ico-mall { background: linear-gradient(135deg, #8e9bff, #667eea); }
+.ico-cart { background: linear-gradient(135deg, #4fd1c5, #2c9a8f); }
+.ico-coupon { background: linear-gradient(135deg, #f687b3, #d53f8c); }
+.ico-order { background: linear-gradient(135deg, #f6ad55, #ed8936); }
+.hentry-badge { flex-shrink: 0; }
+.hentry-badge >>> .el-badge__content { border: none; box-shadow: 0 2px 6px rgba(10, 20, 45, 0.3); }
+.hentry:focus-visible, .seckill-item:focus-visible, .goods-card:focus-visible, .rank-item:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.hentry:focus-visible { outline-color: rgba(255, 255, 255, 0.9); }
 
 /* 公告轮播（嵌入横幅右侧） */
 .hero-media {
@@ -581,14 +609,16 @@ export default {
 }
 .hero-media >>> .el-empty__description p { color: rgba(255, 255, 255, 0.7); }
 
-/* 秒杀 + 领券 并排 */
+/* 秒杀 + 领券 并排：秒杀内容多占 1.5 份，领券占 1 份，两卡等高、内容撑满 */
 .promo-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
+  align-items: stretch;
 }
-.promo-row .section-card { margin-bottom: 0; }
+.promo-row .section-card { margin-bottom: 0; display: flex; flex-direction: column; }
+.promo-row .section-card >>> .el-card__body { flex: 1; display: flex; flex-direction: column; }
 .promo-row > .section-card:only-child { grid-column: 1 / -1; }
 
 /* 待办横条 */
@@ -640,7 +670,7 @@ export default {
 
 /* 秒杀 */
 .seckill-title i { color: #f56c6c; }
-.seckill-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.seckill-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; flex: 1; align-content: start; }
 .seckill-item {
   border-radius: 12px;
   border: 1px solid #ffe3e3;
@@ -685,9 +715,10 @@ export default {
 }
 .seckill-count { color: #f56c6c; font-weight: 600; font-family: var(--font-mono); }
 
-/* 领券 */
-.coupon-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+/* 领券：纵向排列，两条券均分卡片高度，与左侧秒杀视觉平衡 */
+.coupon-row { display: flex; flex-direction: column; gap: 12px; flex: 1; }
 .coupon-mini {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -834,18 +865,21 @@ export default {
 
 @media (max-width: 992px) {
   .promo-row, .rank-row { grid-template-columns: 1fr; }
-  .seckill-row, .coupon-row { grid-template-columns: repeat(2, 1fr); }
-  .hero { flex-direction: column; align-items: stretch; gap: 16px; }
-  .hero-left, .hero-media { min-width: 0; }
+  .seckill-row { grid-template-columns: repeat(2, 1fr); }
+  .coupon-row { flex-direction: row; }
+  .hero-top { flex-direction: column; align-items: stretch; gap: 16px; }
+  .hero-left, .hero-media { min-width: 0; flex-basis: auto; }
   .hero-search { max-width: none; }
-  .hero-left, .hero-media { flex-basis: auto; }
 }
 @media (max-width: 560px) {
-  .seckill-row, .coupon-row { grid-template-columns: 1fr; }
+  .seckill-row { grid-template-columns: 1fr; }
+  .coupon-row { flex-direction: column; }
+  .hero { padding: 20px 18px 14px; }
+  .hero-entries { grid-template-columns: repeat(2, 1fr); gap: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .entry, .seckill-item, .goods-card, .rank-item { transition: none; }
-  .entry:hover, .seckill-item:hover, .goods-card:hover, .rank-item:hover { transform: none; }
+  .hentry, .seckill-item, .goods-card, .rank-item { transition: none; }
+  .hentry:hover, .seckill-item:hover, .goods-card:hover, .rank-item:hover { transform: none; }
 }
 </style>
 
