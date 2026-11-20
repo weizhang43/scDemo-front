@@ -49,6 +49,7 @@
         border
         stripe
         style="width: 100%;"
+        :row-class-name="rowClassName"
         :header-cell-style="{ background: '#f5f7fb', color: '#4a5568', fontWeight: 600, textAlign: 'center' }"
         :cell-style="{ textAlign: 'center' }"
         empty-text="暂无用户数据"
@@ -96,20 +97,39 @@
             <span class="cell-text">{{ scope.row.birthday || '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="340" align="center" fixed="right">
+        <el-table-column label="状态" width="130" align="center">
+          <template slot-scope="scope">
+            <el-tag v-if="scope.row.manualUnlock === 1" type="danger" size="small" effect="dark">待解封</el-tag>
+            <el-tag v-else-if="isUserLocked(scope.row)" type="warning" size="small" effect="dark">锁定中</el-tag>
+            <el-tag v-else type="success" size="small" effect="light">正常</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="170" align="center" fixed="right">
           <template slot-scope="scope">
             <div class="table-actions">
               <el-button type="default" plain size="mini" icon="el-icon-document" @click="goDetail(scope.row.uId)">详情</el-button>
-              <el-button type="default" plain size="mini" icon="el-icon-location-outline" @click="goAddress(scope.row.uId)">收货地址</el-button>
-              <el-button type="default" plain size="mini" icon="el-icon-s-check" @click="openRole(scope.row)">关联角色</el-button>
-              <el-button
-                v-if="$store.getters.hasPerm('user:delete')"
-                type="danger"
-                plain
-                size="mini"
-                icon="el-icon-delete"
-                class="action-delete"
-              >删除</el-button>
+              <el-dropdown trigger="click" @command="cmd => handleRowAction(cmd, scope.row)" placement="bottom-end">
+                <el-button type="default" plain size="mini" class="more-btn">
+                  更多<i class="el-icon-arrow-down el-icon--right" />
+                </el-button>
+                <el-dropdown-menu slot="dropdown">
+                  <el-dropdown-item command="address" icon="el-icon-location-outline">收货地址</el-dropdown-item>
+                  <el-dropdown-item command="role" icon="el-icon-s-check">关联角色</el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="isAdmin && (scope.row.manualUnlock === 1 || isUserLocked(scope.row))"
+                    command="unlock"
+                    icon="el-icon-unlock"
+                    divided
+                  >解锁账号</el-dropdown-item>
+                  <el-dropdown-item
+                    v-if="isAdmin"
+                    command="delete"
+                    icon="el-icon-delete"
+                    divided
+                    class="dropdown-danger"
+                  >删除用户</el-dropdown-item>
+                </el-dropdown-menu>
+              </el-dropdown>
             </div>
           </template>
         </el-table-column>
@@ -209,10 +229,11 @@
 </template>
 
 <script>
-import { getUserList, exportUser, addUser, deleteUser } from '../../api/user';
+import { getUserList, exportUser, addUser, deleteUser, unlockUser } from '../../api/user';
 import { getRoleList } from '../../api/role';
 import { getUserRoleIds, assignUserRoles } from '../../api/userRole';
 import { downloadBlob } from '../../utils/export';
+import { U_TYPE_ADMIN } from '../../router/menuConfig';
 
 const GENDER_MAP = {
   0: { label: '保密', type: 'info' },
@@ -264,6 +285,9 @@ export default {
         email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }]
       }
     };
+  },
+  computed: {
+    isAdmin() { return this.$store.getters.userType === U_TYPE_ADMIN; }
   },
   created() {
     this.fetchData();
@@ -403,6 +427,36 @@ export default {
         })
         .catch(() => {});
     },
+    isUserLocked(row) {
+      const until = row && row.lockUntil;
+      return !!until && until > Date.now();
+    },
+    rowClassName({ row }) {
+      if (row && (row.manualUnlock === 1 || this.isUserLocked(row))) {
+        return 'row-locked';
+      }
+      return '';
+    },
+    handleRowAction(cmd, row) {
+      if (cmd === 'address') return this.goAddress(row.uId);
+      if (cmd === 'role') return this.openRole(row);
+      if (cmd === 'unlock') return this.handleUnlock(row);
+      if (cmd === 'delete') return this.handleDelete(row);
+    },
+    handleUnlock(row) {
+      this.$confirm(`确认解锁用户「${row.realName || row.uName}」吗？将清零失败计数并解除锁定。`, '解锁确认', {
+        type: 'warning',
+        confirmButtonText: '解锁',
+        cancelButtonText: '取消'
+      })
+        .then(() => unlockUser(row.uId))
+        .then(res => {
+          if (!res) return;
+          this.$message.success('已解锁');
+          this.fetchData();
+        })
+        .catch(() => {});
+    },
     handleExport() {
       const params = {
         key: this.searchForm.key || '',
@@ -420,6 +474,28 @@ export default {
   }
 };
 </script>
+
+<style scoped>
+/* 锁定/待解封行整体灰显，并保持可点击操作 */
+.user-list ::v-deep .row-locked {
+  background: #f4f5f7 !important;
+  color: #9aa2b2;
+}
+.user-list ::v-deep .row-locked .cell-strong,
+.user-list ::v-deep .row-locked .cell-text {
+  color: #9aa2b2;
+}
+.user-list ::v-deep .row-locked:hover > td {
+  background: #eceef3 !important;
+}
+/* 操作列：详情按钮 + 更多下拉，紧凑布局 */
+.user-list .table-actions .more-btn {
+  padding: 6px 10px;
+}
+.user-list .table-actions .more-btn .el-icon--right {
+  margin-left: 2px;
+}
+</style>
 
 <style scoped>
 .search-form {
@@ -512,5 +588,13 @@ export default {
 <style>
 .user-list .utype-tabs {
   margin-bottom: 18px;
+}
+/* 下拉菜单中的危险项（删除用户）红色高亮 */
+.el-dropdown-menu .dropdown-danger {
+  color: #f56c6c;
+}
+.el-dropdown-menu .dropdown-danger:hover {
+  color: #fff;
+  background: #f56c6c !important;
 }
 </style>

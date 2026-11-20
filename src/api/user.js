@@ -21,7 +21,8 @@ export function login(data) {
     url: '/user/login',
     method: 'post',
     data: params,
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    skipGlobalError: true
   });
 }
 
@@ -80,6 +81,13 @@ export function deleteUser(uId) {
   return request({
     url: `/user/${uId}`,
     method: 'delete'
+  });
+}
+
+export function unlockUser(uId) {
+  return request({
+    url: `/user/${uId}/unlock`,
+    method: 'put'
   });
 }
 

@@ -88,6 +88,7 @@ import { formatTime } from '../../utils/format';
 const TYPE_META = {
   order: { label: '订单', icon: 'el-icon-s-order', tag: '' },
   aftersale: { label: '售后', icon: 'el-icon-refresh-left', tag: 'warning' },
+  user_lock: { label: '账号解封', icon: 'el-icon-lock', tag: 'danger' },
   system: { label: '系统', icon: 'el-icon-message-solid', tag: 'info' }
 };
 

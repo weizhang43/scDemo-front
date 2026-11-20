@@ -95,7 +95,17 @@ export default {
               this.$message.success('登录成功');
               this.$router.push(landingFor((result.user || {}).uType));
             });
-        }).catch(() => {
+        }).catch(err => {
+          // 账号锁定类错误：后端已带剩余分钟文案，单独提示
+          const code = err && err.code;
+          const msg = (err && err.message) || '登录失败，请重试';
+          if (code === 'USER_LOCKED') {
+            this.$message.error(msg);
+          } else if (code === 'USER_NOT_FOUND' || code === 'PASSWORD_WRONG') {
+            this.$message.error('用户名或密码错误');
+          } else {
+            this.$message.error(msg);
+          }
           // 验证码一次性：登录失败后清空输入并刷新
           this.loginForm.captchaCode = '';
           this.refreshCaptcha();

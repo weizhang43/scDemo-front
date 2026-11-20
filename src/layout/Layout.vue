@@ -115,7 +115,7 @@ export default {
       return pageComponents[page.cacheName];
     },
     cacheNames() { return this.openPages.map(page => page.cacheName); },
-    openGroups() { return this.menus.filter(menu => menu.children).map(menu => menu.path + '-group'); },
+    openGroups() { return []; },
     username() {
       const user = this.$store.state.userInfo || {};
       return user.realName || user.uName || '未登录';
