@@ -94,13 +94,20 @@ export default {
     loadFavorites() {
       this.loading = true;
       getFavoriteList()
-        .then(res => { this.favorites = (res && res.dataList) || []; })
+        .then(res => {
+          // 后端 FavoriteController.list 返回 ResponseDto.success(List) → daoResult
+          const raw = res && res.daoResult;
+          this.favorites = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.records) ? raw.records : []);
+        })
         .catch(() => { this.favorites = []; })
         .finally(() => { this.loading = false; });
     },
     loadHistory() {
       getBrowseList(24)
-        .then(res => { this.history = (res && res.dataList) || []; })
+        .then(res => {
+          const raw = res && (res.daoResult || res.dataList);
+          this.history = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.records) ? raw.records : []);
+        })
         .catch(() => { this.history = []; });
     },
     handleUnfavorite(item) {

@@ -96,7 +96,7 @@
             <div class="table-actions">
               <el-button type="default" plain size="mini" icon="el-icon-document" @click="goDetail(scope.row.oid)">详情</el-button>
               <el-button v-if="scope.row.orderStatus == 1" type="success" plain size="mini" icon="el-icon-truck" @click="openShipDialog(scope.row)">发货</el-button>
-              <el-button v-if="scope.row.orderStatus == 0 || scope.row.orderStatus == 1" type="danger" plain size="mini" icon="el-icon-close" @click="updateOrderStatus(scope.row.oid,-1)">取消订单</el-button>
+              <el-button v-if="scope.row.orderStatus == 0" type="warning" plain size="mini" icon="el-icon-bell" :loading="remindingId === scope.row.oid" @click="handleRemindPay(scope.row)">提醒支付</el-button>
             </div>
           </template>
         </el-table-column>
@@ -137,7 +137,7 @@
 </template>
 
 <script>
-import { queryOrder, updateOrderStatus, exportOrder, orderStatusCount, shipOrder } from '../../api/order';
+import { queryOrder, exportOrder, orderStatusCount, shipOrder, remindPay } from '../../api/order';
 import { downloadBlob } from '../../utils/export';
 import { formatTime, formatAmount, ORDER_STATUS_MAP as STATUS_MAP } from '../../utils/format';
 
@@ -174,6 +174,7 @@ export default {
         total: 0
       },
       exporting: false,
+      remindingId: null,
       shipDialogVisible: false,
       shipSubmitting: false,
       shipForm: {
@@ -265,20 +266,17 @@ export default {
     indexMethod(index) {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
     },
-    updateOrderStatus(id,status){
-      this.$confirm('是否确认取消订单？取消后将回补库存。', '操作确认', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
-          .then(() =>
-              updateOrderStatus(id, status).then(() => {
-                this.$message.success('操作成功');
-                this.fetchData();
-                this.fetchStatusCount();
-              })
-              .catch(() => {}))
-          .catch(() => {});
+    handleRemindPay(row) {
+      if (this.remindingId) return;
+      this.remindingId = row.oid;
+      remindPay(row.oid)
+        .then(() => {
+          this.$message.success('提醒已发送');
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.remindingId = null;
+        });
     },
     goDetail(id) {
       this.$router.push(`/order/${id}`);

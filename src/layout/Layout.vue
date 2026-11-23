@@ -179,8 +179,8 @@ export default {
     loadRecentMessages() {
       getMessagePage({ pageNum: 1, pageSize: 5 })
         .then(res => {
-          const page = (res && res.dataList && res.dataList[0]) || null;
-          this.recentMessages = page && page.records ? page.records : [];
+          const page = (res && res.daoResult) || {};
+          this.recentMessages = page.records || [];
         })
         .catch(() => { this.recentMessages = []; });
     },

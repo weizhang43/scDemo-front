@@ -67,6 +67,15 @@ export function shipOrder(id, shippingCompany, trackingNo) {
   });
 }
 
+/** 商家催付：给下单人发一条站内支付提醒消息 */
+export function remindPay(id) {
+  return request({
+    url: '/order/remindPay',
+    method: 'post',
+    params: { id }
+  });
+}
+
 /** 物流轨迹（模拟时间线），订单发货后可用 */
 export function getLogistics(id) {
   return request({

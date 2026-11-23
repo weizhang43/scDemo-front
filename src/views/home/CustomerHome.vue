@@ -25,6 +25,12 @@
           <span class="hentry-ico ico-mall"><i class="el-icon-goods" /></span>
           <span>逛商城</span>
         </router-link>
+        <router-link to="/my-favorites" class="hentry">
+          <el-badge :value="favoriteCount || undefined" :max="99" class="hentry-badge">
+            <span class="hentry-ico ico-fav"><i class="el-icon-star-on" /></span>
+          </el-badge>
+          <span>我的收藏</span>
+        </router-link>
         <router-link to="/cart" class="hentry">
           <el-badge :value="cartCount || undefined" :max="99" class="hentry-badge">
             <span class="hentry-ico ico-cart"><i class="el-icon-shopping-cart-2" /></span>
@@ -66,6 +72,20 @@
         </div>
         <el-button type="primary" size="mini" round plain @click="go('/my-orders')">查看</el-button>
       </div>
+    </div>
+
+    <!-- 热门分类导航 -->
+    <div v-if="categories.length" class="category-strip">
+      <span class="strip-label"><i class="el-icon-menu" />热门分类</span>
+      <div class="strip-items">
+        <router-link
+          v-for="c in categories"
+          :key="c.id"
+          :to="{ path: '/gallery', query: { categoryId: c.id } }"
+          class="strip-item"
+        >{{ c.name }}</router-link>
+      </div>
+      <router-link to="/gallery" class="strip-more">全部商品<i class="el-icon-arrow-right" /></router-link>
     </div>
 
     <!-- 新品推荐（通栏货架） -->
@@ -262,6 +282,13 @@
         </div>
       </el-card>
     </div>
+    <!-- 服务承诺 -->
+    <div class="service-perks">
+      <div class="perk"><i class="el-icon-circle-check" /><div><b>正品保障</b><span>严选好物 品质放心</span></div></div>
+      <div class="perk"><i class="el-icon-truck" /><div><b>极速发货</b><span>订单出库 快人一步</span></div></div>
+      <div class="perk"><i class="el-icon-service" /><div><b>售后无忧</b><span>专属客服 在线答疑</span></div></div>
+      <div class="perk"><i class="el-icon-lock" /><div><b>安全支付</b><span>交易信息 加密保护</span></div></div>
+    </div>
   </div>
 </template>
 
@@ -271,6 +298,8 @@ import { getCartCount } from '../../api/cart';
 import { orderStatusCount } from '../../api/order';
 import { activeSeckillList } from '../../api/seckill';
 import { couponCenter, claimCoupon, myCoupons } from '../../api/coupon';
+import { getFavoriteList } from '../../api/product';
+import { getCategoryTree } from '../../api/category';
 import NoticeCarousel from '../../components/home/NoticeCarousel.vue';
 import CountdownText from '../../components/home/CountdownText.vue';
 
@@ -285,9 +314,11 @@ export default {
   data() {
     return {
       keyword: '',
+      categories: [],
       cartCount: 0,
       myCouponCount: 0,
       unpaidCount: 0,
+      favoriteCount: 0,
       shippedCount: 0,
       myTimeoutOrders: [],
       seckills: [],
@@ -368,11 +399,21 @@ export default {
     },
     fetchAll() {
       const request = ++this.refreshRequest;
+      getCategoryTree()
+        .then(res => { if (this.pageActive && request === this.refreshRequest) this.categories = (res.dataList || []).slice(0, 8); })
+        .catch(() => {});
       getCartCount()
         .then(res => { if (this.pageActive && request === this.refreshRequest) this.cartCount = Number(res.daoResult) || 0; })
         .catch(() => {});
       myCoupons(0)
         .then(res => { if (this.pageActive && request === this.refreshRequest) this.myCouponCount = (res.dataList || []).length; })
+        .catch(() => {});
+      getFavoriteList()
+        .then(res => {
+          // 收藏列表数据在 dataList（ResponseDto.success(List) 重载），误读 daoResult 会恒为空
+          if (!this.pageActive || request !== this.refreshRequest) return;
+          this.favoriteCount = ((res && res.dataList) || []).length;
+        })
         .catch(() => {});
       orderStatusCount({})
         .then(res => {
@@ -551,7 +592,7 @@ export default {
 .hero-entries {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 12px;
   margin-top: 18px;
   padding-top: 16px;
@@ -586,6 +627,7 @@ export default {
   box-shadow: 0 4px 10px rgba(10, 20, 45, 0.25);
 }
 .ico-mall { background: linear-gradient(135deg, #8e9bff, #667eea); }
+.ico-fav { background: linear-gradient(135deg, #f6ad55, #f56565); }
 .ico-cart { background: linear-gradient(135deg, #4fd1c5, #2c9a8f); }
 .ico-coupon { background: linear-gradient(135deg, #f687b3, #d53f8c); }
 .ico-order { background: linear-gradient(135deg, #f6ad55, #ed8936); }
@@ -657,6 +699,51 @@ export default {
 .todo-text b { color: #f56c6c; }
 .todo-sub { font-size: 12px; color: #8a93a4; margin-top: 3px; }
 .todo-extra { margin-left: 6px; }
+
+/* 热门分类导航横条 */
+.category-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 12px 18px;
+  background: #fff;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.strip-label { flex-shrink: 0; font-size: 13px; font-weight: 600; color: #2d3748; }
+.strip-label i { color: var(--color-primary); margin-right: 5px; }
+.strip-items { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.strip-items::-webkit-scrollbar { display: none; }
+.strip-item {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #f4f6fb;
+  color: #4a5568;
+  font-size: 12px;
+  text-decoration: none;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.strip-item:hover { background: var(--color-primary-light); color: var(--color-primary); }
+.strip-more { flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--color-primary); text-decoration: none; white-space: nowrap; }
+.strip-more i { margin-left: 2px; }
+
+/* 服务承诺 */
+.service-perks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 18px 22px;
+  background: #fff;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.perk { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.perk > i { font-size: 28px; color: var(--color-primary); }
+.perk b { display: block; font-size: 14px; font-weight: 600; color: #2d3748; }
+.perk span { display: block; margin-top: 3px; font-size: 12px; color: #8a93a4; }
 
 /* 区块卡片 */
 .section-card { margin-bottom: 16px; }
@@ -876,6 +963,9 @@ export default {
   .coupon-row { flex-direction: column; }
   .hero { padding: 20px 18px 14px; }
   .hero-entries { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .category-strip { gap: 10px; padding: 10px 14px; }
+  .service-perks { grid-template-columns: repeat(2, 1fr); gap: 16px 10px; padding: 16px; }
+  .perk { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hentry, .seckill-item, .goods-card, .rank-item { transition: none; }

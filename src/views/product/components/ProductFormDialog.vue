@@ -33,12 +33,30 @@
         />
       </el-form-item>
       <el-form-item label="产地" prop="origin">
-        <el-select v-model="form.origin" placeholder="请选择产地" style="width:100%;">
-          <el-option v-for="o in originOptions" :key="o" :label="o" :value="o" />
-        </el-select>
+        <el-cascader
+          v-model="originPath"
+          :options="regionOptions"
+          :props="{ value: 'label', label: 'label', children: 'children', checkStrictly: false, emitPath: true, expandTrigger: 'hover' }"
+          placeholder="请选择省 / 市 / 区"
+          clearable
+          filterable
+          style="width:100%;"
+          @change="handleOriginChange"
+        />
       </el-form-item>
       <el-form-item label="厂家名称" prop="manufacturer">
         <el-input v-model="form.manufacturer" placeholder="请输入厂家名称" />
+      </el-form-item>
+      <el-form-item label="商品描述" prop="proDesc">
+        <el-input
+          v-model="form.proDesc"
+          type="textarea"
+          :rows="4"
+          maxlength="500"
+          show-word-limit
+          resize="vertical"
+          placeholder="请输入商品描述（选填，最多 500 字）"
+        />
       </el-form-item>
       <el-form-item label="商品图片">
         <el-upload
@@ -66,6 +84,7 @@
 
 <script>
 import { addProduct, updateProduct } from '../../../api/product';
+import { getRegionTree } from '../../../api/region';
 import { getToken } from '../../../utils/auth';
 import { formatDate } from '../../../utils/format';
 
@@ -76,7 +95,8 @@ function defaultForm() {
     stock: 0,
     productionDate: '',
     shelfLife: 365,
-    origin: '北京',
+    origin: '',
+    proDesc: '',
     categoryId: null,
     manufacturer: '',
     imageUrl: ''
@@ -97,12 +117,15 @@ export default {
       form: defaultForm(),
       submitting: false,
       uploadingImage: false,
+      regionOptions: [],
+      originPath: [],
       rules: {
         pName: [{ required: true, message: '请输入商品名称', trigger: 'blur' }],
         productionDate: [{ required: true, message: '请选择生产日期', trigger: 'change' }],
         shelfLife: [{ required: true, message: '请输入保质期', trigger: 'blur' }],
         origin: [{ required: true, message: '请选择产地', trigger: 'change' }],
-        manufacturer: [{ required: true, message: '请输入厂家名称', trigger: 'blur' }]
+        manufacturer: [{ required: true, message: '请输入厂家名称', trigger: 'blur' }],
+        proDesc: [{ max: 500, message: '商品描述不能超过 500 字', trigger: 'blur' }]
       }
     };
   },
@@ -123,20 +146,41 @@ export default {
           stock: this.row.stock == null ? 0 : this.row.stock,
           productionDate: formatDate(this.row.productionDate),
           shelfLife: this.row.shelfLife || 365,
-          origin: this.row.origin || '北京',
+          origin: this.row.origin || '',
+          proDesc: this.row.proDesc || '',
           categoryId: this.row.categoryId || null,
           manufacturer: this.row.manufacturer || '',
           imageUrl: this.row.imageUrl || ''
         };
+        // 产地回显：字符串 "省/市/区" → 数组
+        this.originPath = this.row.origin ? this.row.origin.split('/').filter(Boolean) : [];
       } else {
         this.form = defaultForm();
+        this.originPath = [];
       }
       this.$nextTick(() => {
         this.$refs.form && this.$refs.form.clearValidate();
       });
     }
   },
+  created() {
+    this.loadRegions();
+  },
   methods: {
+    loadRegions() {
+      if (this.regionOptions.length) return;
+      getRegionTree()
+        .then(res => {
+          const data = res && res.daoResult;
+          this.regionOptions = Array.isArray(data) ? data : (data && Array.isArray(data.records) ? data.records : []);
+        })
+        .catch(() => {});
+    },
+    handleOriginChange(path) {
+      // cascader 用 label 作 value，path 是 ['省','市','区']，拼接成字符串存 form.origin
+      this.form.origin = Array.isArray(path) && path.length ? path.join('/') : '';
+      this.$refs.form && this.$refs.form.validateField('origin');
+    },
     beforeImageUpload(file) {
       const ok = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(file.type);
       if (!ok) {

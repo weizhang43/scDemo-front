@@ -96,6 +96,17 @@
               <div class="like-badge">
                 <i class="el-icon-thumb" />{{ item.likeCount == null ? 0 : item.likeCount }}
               </div>
+              <button
+                type="button"
+                class="favorite-btn"
+                :class="{ 'is-favorited': isFavorited(item), 'is-loading': favoriteTogglingId === item.pId }"
+                :disabled="favoriteTogglingId === item.pId"
+                :aria-label="isFavorited(item) ? '取消收藏' : '加入收藏'"
+                :title="isFavorited(item) ? '取消收藏' : '加入收藏'"
+                @click.stop="toggleFavorite(item)"
+              >
+                <i :class="isFavorited(item) ? 'el-icon-star-on' : 'el-icon-star-off'" />
+              </button>
               <div v-if="isSoldOut(item)" class="sold-out-mask">已售罄</div>
               <div v-else class="hover-actions">
                 <el-button
@@ -182,7 +193,7 @@
 </template>
 
 <script>
-import { pageQuery, suggestSearch } from '../../api/product';
+import { pageQuery, suggestSearch, favoriteProduct, unfavoriteProduct, getFavoriteList } from '../../api/product';
 import { getCategoryTree } from '../../api/category';
 import { getMyAddressList } from '../../api/address';
 import { placeOrderV2 } from '../../api/order';
@@ -211,6 +222,8 @@ export default {
       defaultAddress: null,
       buyingId: null,
       addingId: null,
+      favoritedIds: new Set(),
+      favoriteTogglingId: null,
       quickBuy: {
         visible: false,
         item: null,
@@ -254,6 +267,7 @@ export default {
     this.fetchCategories();
     if (!this.isGuest) {
       this.loadDefaultAddress();
+      this.loadFavorites();
     }
   },
   methods: {
@@ -269,9 +283,60 @@ export default {
         .catch(() => {});
       return true;
     },
+    loadFavorites() {
+      getFavoriteList()
+        .then(res => {
+          // 后端 ResponseDto.success(List) 把列表放 dataList（此前误读 daoResult 恒为空，
+          // 导致已收藏商品星标不显示、可反复点收藏）；Map 列原始列名为 p_id，兼容 pId/pid
+          const arr = (res && res.dataList) || [];
+          const ids = new Set();
+          arr.forEach(it => {
+            if (!it) return;
+            const v = it.pId != null ? it.pId : (it.p_id != null ? it.p_id : it.pid);
+            if (v != null && v !== '') ids.add(Number(v));
+          });
+          this.favoritedIds = ids;
+        })
+        .catch(() => {});
+    },
+    isFavorited(item) {
+      return item && this.favoritedIds.has(Number(item.pId));
+    },
+    toggleFavorite(item) {
+      if (this.guardGuest()) return;
+      if (this.favoriteTogglingId === item.pId) return;
+      this.favoriteTogglingId = item.pId;
+      // favoritedIds 统一存 Number（isFavorited 用 Number 判断），原始 pId 仅用于锁比较和 API 传参，
+      // 否则后端 ID 序列化为字符串时 add(String) 与 has(Number) 不匹配，星标不变、可重复收藏
+      const pId = Number(item.pId);
+      const wasFavorited = this.isFavorited(item);
+      // 乐观更新：先改 UI，失败回滚
+      if (wasFavorited) this.favoritedIds.delete(pId);
+      else this.favoritedIds.add(pId);
+      this.favoritedIds = new Set(this.favoritedIds);
+      const req = wasFavorited ? unfavoriteProduct(item.pId) : favoriteProduct(item.pId);
+      req
+        .then(() => {
+          this.$message.success(wasFavorited ? '已取消收藏' : '已加入收藏');
+        })
+        .catch(() => {
+          // 回滚
+          if (wasFavorited) this.favoritedIds.add(pId);
+          else this.favoritedIds.delete(pId);
+          this.favoritedIds = new Set(this.favoritedIds);
+        })
+        .finally(() => { this.favoriteTogglingId = null; });
+    },
     fetchCategories() {
       getCategoryTree()
-        .then(res => { this.categories = res.dataList || []; })
+        .then(res => {
+          this.categories = res.dataList || [];
+          // 支持从首页分类导航带入 ?categoryId=（仅一级分类），到达后自动选中并过滤
+          const fromQuery = Number(this.$route.query.categoryId);
+          if (fromQuery && this.categories.some(c => c.id === fromQuery)) {
+            this.handleCategoryChange(fromQuery);
+          }
+        })
         .catch(() => {});
     },
     handleCategoryChange(id) {
@@ -647,6 +712,56 @@ export default {
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
+.favorite-btn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.65));
+  transition: color 0.22s, transform 0.18s, filter 0.22s;
+}
+.favorite-btn:hover:not(:disabled) {
+  transform: scale(1.15);
+  color: #ffb400;
+}
+.favorite-btn.is-favorited {
+  color: #ffb400;
+  filter: drop-shadow(0 1px 3px rgba(15, 23, 42, 0.38));
+  animation: favorite-pop 0.32s cubic-bezier(.22, .75, .28, 1);
+}
+.favorite-btn.is-favorited i { font-size: 23px; }
+@keyframes favorite-pop {
+  0% { transform: scale(0.78); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.favorite-btn.is-favorited:hover:not(:disabled) {
+  color: #e6a000;
+  animation: none;
+  transform: scale(1.1);
+}
+.favorite-btn:disabled,
+.favorite-btn.is-loading {
+  cursor: progress;
+  opacity: 0.7;
+  transform: none;
+}
+.favorite-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
 .sold-out-mask {
   position: absolute;
   top: 0;
@@ -862,7 +977,6 @@ export default {
   color: var(--color-price, #f56c6c);
   font-variant-numeric: tabular-nums;
 }
-</style>
 .product-gallery .sort-select .el-input__inner {
   border-radius: var(--radius-md);
   border-color: #e8ecf5;

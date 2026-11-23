@@ -49,8 +49,12 @@
             <i class="el-icon-location-outline desc-icon"></i>{{ order.orderAddress || '-' }}
           </el-descriptions-item>
           <el-descriptions-item label="下单金额" :span="2">
-            <i class="el-icon-wallet desc-icon"></i>
-            <span class="desc-amount">¥{{ formatAmount(order.orderAmount) }}</span>
+            <div class="amount-row">
+              <span class="desc-amount">¥{{ formatAmount(order.orderAmount) }}</span>
+              <el-button v-if="canPay" type="danger" size="small" icon="el-icon-wallet" class="amount-pay-btn" @click="goPay">
+                去支付
+              </el-button>
+            </div>
           </el-descriptions-item>
         </el-descriptions>
 
@@ -60,12 +64,12 @@
           </el-button>
         </div>
 
-        <div v-if="isMerchant && (canShip || canCancel)" class="merchant-action-row">
+        <div v-if="isMerchant && (canShip || canRemindPay)" class="merchant-action-row">
+          <el-button v-if="canRemindPay" type="primary" size="small" icon="el-icon-bell" :loading="reminding" @click="handleRemindPay">
+            提醒支付
+          </el-button>
           <el-button v-if="canShip" type="primary" size="small" icon="el-icon-truck" @click="openShipDialog">
             发 货
-          </el-button>
-          <el-button v-if="canCancel" type="danger" plain size="small" icon="el-icon-close" @click="handleCancelOrder">
-            取消订单
           </el-button>
         </div>
 
@@ -254,7 +258,7 @@
 </template>
 
 <script>
-import { getOrderById, updateOrderStatus, shipOrder, getLogistics } from '../../api/order';
+import { getOrderById, shipOrder, remindPay, getLogistics } from '../../api/order';
 import { likeProduct, getMyLikedProducts } from '../../api/product';
 import { getOrderReviewedPIds } from '../../api/review';
 import { getAfterSaleByOrder } from '../../api/aftersale';
@@ -277,6 +281,7 @@ export default {
       afterSale: null,
       afterSaleVisible: false,
       logisticsNodes: [],
+      reminding: false,
       shipDialogVisible: false,
       shipSubmitting: false,
       shipForm: {
@@ -304,9 +309,11 @@ export default {
     canShip() {
       return Number((this.order || {}).orderStatus) === 1;
     },
-    canCancel() {
-      const status = Number((this.order || {}).orderStatus);
-      return status === 0 || status === 1;
+    canRemindPay() {
+      return this.isMerchant && Number((this.order || {}).orderStatus) === 0;
+    },
+    canPay() {
+      return this.isCustomer && Number((this.order || {}).orderStatus) === 0;
     },
     afterSaleImages() {
       const images = (this.afterSale || {}).images;
@@ -428,18 +435,17 @@ export default {
           });
       });
     },
-    handleCancelOrder() {
-      this.$confirm('是否确认取消该订单？取消后将回补库存。', '操作确认', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
-        .then(() => updateOrderStatus(this.order.oid, -1))
+    handleRemindPay() {
+      if (this.reminding) return;
+      this.reminding = true;
+      remindPay(this.order.oid)
         .then(() => {
-          this.$message.success('订单已取消');
-          this.fetchData();
+          this.$message.success('提醒已发送');
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          this.reminding = false;
+        });
     },
     subtotal(row) {
       const price = Number(row && row.price) || 0;
@@ -470,6 +476,9 @@ export default {
     },
     goBack() {
       this.$router.push(this.$store.getters.userType === 2 ? '/my-orders' : '/orders');
+    },
+    goPay() {
+      this.$router.push(`/pay/${this.order.oid}`).catch(() => {});
     },
     statusText(status) {
       return (STATUS_MAP[status] || {}).label || '未知';
@@ -534,6 +543,15 @@ export default {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
   letter-spacing: 0.3px;
+}
+.amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.amount-pay-btn {
+  flex: 0 0 auto;
 }
 .goods-section {
   margin-top: 20px;
