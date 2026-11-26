@@ -56,12 +56,13 @@ export const MENUS = [
   { path: '/orders', label: '订单管理', icon: 'el-icon-s-order', types: [1] },
   { path: '/aftersale', label: '售后管理', icon: 'el-icon-refresh-left', types: [1] },
   {
-    path: '/stats', label: '统计报表', icon: 'el-icon-s-data', types: [1],
+    path: '/stats', label: '统计报表', icon: 'el-icon-s-data', types: [1, 3],
     children: [
       { path: '/stats/product-type', label: '商品类型统计', icon: 'el-icon-pie-chart' },
       { path: '/stats/type-sales', label: '商品类型销量统计', icon: 'el-icon-s-data' },
       { path: '/stats/monthly-sales', label: '近三个月销量统计', icon: 'el-icon-data-line' },
-      { path: '/stats/review-sentiment', label: '评论情感分析', icon: 'el-icon-cpu' }
+      { path: '/stats/review-sentiment', label: '评论情感分析', icon: 'el-icon-cpu' },
+      { path: '/stats/user-distribution', label: '用户分布统计', icon: 'el-icon-location-outline' }
     ]
   },
   { path: '/gallery', label: '商品列表', icon: 'el-icon-picture-outline', types: [2] },

@@ -184,6 +184,12 @@ const routes = [
             name: 'ReviewSentiment',
             component: () => import('../views/statistics/ReviewSentiment.vue'),
             meta: { requiresAuth: true, types: [1] }
+          },
+          {
+            path: 'user-distribution',
+            name: 'UserDistributionStats',
+            component: () => import('../views/statistics/UserDistributionStats.vue'),
+            meta: { requiresAuth: true, types: [3] }
           }
         ]
       },

@@ -1,12 +1,12 @@
 // 统计页共用的 echarts 按需注册：只打包用到的图表与组件
 import * as echarts from 'echarts/core';
-import { PieChart, BarChart, LineChart, FunnelChart, ScatterChart } from 'echarts/charts';
-import { TooltipComponent, LegendComponent, GridComponent, PolarComponent } from 'echarts/components';
+import { PieChart, BarChart, LineChart, FunnelChart, ScatterChart, MapChart, RadarChart, GaugeChart } from 'echarts/charts';
+import { TooltipComponent, LegendComponent, GridComponent, PolarComponent, GeoComponent, VisualMapComponent, RadarComponent } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 
 echarts.use([
-  PieChart, BarChart, LineChart, FunnelChart, ScatterChart,
-  TooltipComponent, LegendComponent, GridComponent, PolarComponent,
+  PieChart, BarChart, LineChart, FunnelChart, ScatterChart, MapChart, RadarChart, GaugeChart,
+  TooltipComponent, LegendComponent, GridComponent, PolarComponent, GeoComponent, VisualMapComponent, RadarComponent,
   CanvasRenderer
 ]);
 

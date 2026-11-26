@@ -13,7 +13,7 @@
             :class="{ 'is-active': showStats }"
             @click="showStats = !showStats"
           >
-            <i :class="showStats ? 'el-icon-document' : 'el-icon-data-analysis'" />
+            <i :class="showStats ? 'el-icon-back' : 'el-icon-data-analysis'" />
             <span>{{ showStats ? '返回刷题' : '刷题统计' }}</span>
           </button>
           <router-link to="/portal" class="back-link">
@@ -81,6 +81,7 @@ export default {
   background: transparent;
   color: rgba(255, 255, 255, 0.9);
   font-size: 14px;
+  font-family: inherit;
   cursor: pointer;
   outline: none;
   transition: color 0.2s ease;
@@ -96,7 +97,6 @@ export default {
 
 .stats-toggle-btn.is-active {
   color: #fff;
-  font-weight: 600;
 }
 
 @media (max-width: 768px) {

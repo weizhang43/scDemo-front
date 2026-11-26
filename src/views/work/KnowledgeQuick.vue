@@ -278,6 +278,7 @@ export default {
         { value: 'random', label: '随机刷题' },
         { value: 'favorite', label: '只刷收藏' },
         { value: 'note', label: '只刷笔记题' },
+        { value: 'important-note', label: '只刷重点笔记题' },
         { value: 'everything', label: '所有题' }
       ],
       TYPES: [
@@ -500,7 +501,7 @@ export default {
         .finally(() => { this.loading = false; });
     },
     activeFilterType() {
-      if (this.practiceScope === 'favorite' || this.practiceScope === 'note') {
+      if (this.practiceScope === 'favorite' || this.practiceScope === 'note' || this.practiceScope === 'important-note') {
         return this.practiceScope;
       }
       if (this.practiceScope === 'everything') {
@@ -544,7 +545,7 @@ export default {
     },
     handlePracticeScopeChange(scope) {
       localStorage.setItem('knowledge-practice-scope', scope);
-      if (scope === 'favorite' || scope === 'note') {
+      if (scope === 'favorite' || scope === 'note' || scope === 'important-note') {
         this.filterType = '';
       }
       this.fetchNext();

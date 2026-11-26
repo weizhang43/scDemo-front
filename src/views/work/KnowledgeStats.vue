@@ -9,6 +9,25 @@
     </div>
 
     <div v-loading="loading" class="stats-body">
+      <!-- 今日统计雷达图 -->
+      <el-card class="stats-card" shadow="hover">
+        <div slot="header" class="card-header">
+          <span class="card-title"><i class="el-icon-odometer" /> 今日统计</span>
+          <div class="header-controls">
+            <span class="card-subtitle">{{ todayDate }}</span>
+            <el-radio-group v-model="todayChartType" size="mini" @change="renderTodayChart">
+              <el-radio-button label="radar"><i class="el-icon-share" /> 雷达</el-radio-button>
+              <el-radio-button label="gauge"><i class="el-icon-odometer" /> 仪表</el-radio-button>
+              <el-radio-button label="funnel"><i class="el-icon-s-operation" /> 漏斗</el-radio-button>
+            </el-radio-group>
+          </div>
+        </div>
+        <div ref="todayChart" v-show="todayChartType !== 'gauge' || !todayData" class="chart chart-today" />
+        <div v-show="todayChartType === 'gauge' && todayData" class="today-gauge-grid">
+          <div v-for="(item, idx) in ['todayGauge0','todayGauge1','todayGauge2','todayGauge3']" :key="idx" :ref="item" class="chart chart-today-gauge-item" />
+        </div>
+      </el-card>
+
       <!-- 时间维度 -->
       <el-card class="stats-card" shadow="hover">
         <div slot="header" class="card-header">
@@ -23,6 +42,7 @@
             </el-radio-group>
             <el-radio-group v-model="dailyChartType" size="mini" @change="renderDailyChart">
               <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
               <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
             </el-radio-group>
           </div>
@@ -44,6 +64,7 @@
             </el-radio-group>
             <el-radio-group v-model="tagChartType" size="mini" @change="renderTagChart">
               <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
               <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
             </el-radio-group>
           </div>
@@ -62,8 +83,9 @@
               <el-radio-button label="view">查看次数</el-radio-button>
             </el-radio-group>
             <el-radio-group v-model="topChartType" size="mini" @change="renderTopChart">
-              <el-radio-button label="bubble"><i class="el-icon-s-grid" /> 气泡图</el-radio-button>
-              <el-radio-button label="rose"><i class="el-icon-pie-chart" /> 玫瑰图</el-radio-button>
+              <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
+              <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
             </el-radio-group>
           </div>
         </div>
@@ -118,14 +140,28 @@ export default {
       topTab: 'note',
       dailyChartType: 'bar',
       tagChartType: 'bar',
-      topChartType: 'bubble',
+      topChartType: 'bar',
+      todayChartType: 'radar',
       dailyData: [],
       tagData: [],
       topData: { noteTop: [], durationTop: [], viewTop: [] },
       dailyChart: null,
       tagChart: null,
-      topChart: null
+      topChart: null,
+      todayChart: null,
+      todayGauges: [null, null, null, null]
     };
+  },
+  computed: {
+    todayDate() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+    todayData() {
+      if (!this.dailyData.length) return null;
+      const today = this.todayDate;
+      return this.dailyData.find(r => (r.date || '').slice(0, 10) === today) || null;
+    }
   },
   mounted() {
     this.initCharts();
@@ -134,18 +170,24 @@ export default {
   },
   beforeDestroy() {
     window.removeEventListener('resize', this.handleResize);
-    ['dailyChart', 'tagChart', 'topChart'].forEach(k => {
-      if (this[k]) {
-        this[k].dispose();
-        this[k] = null;
-      }
+    ['dailyChart', 'tagChart', 'topChart', 'todayChart'].forEach(k => {
+      if (this[k]) { this[k].dispose(); this[k] = null; }
     });
+    this.todayGauges.forEach((g, i) => { if (g) { g.dispose(); this.todayGauges[i] = null; } });
   },
   methods: {
     initCharts() {
       this.dailyChart = echarts.init(this.$refs.dailyChart);
       this.tagChart = echarts.init(this.$refs.tagChart);
       this.topChart = echarts.init(this.$refs.topChart);
+      this.todayChart = echarts.init(this.$refs.todayChart);
+    },
+    initGaugeCharts() {
+      if (this.todayGauges[0]) return;
+      ['todayGauge0', 'todayGauge1', 'todayGauge2', 'todayGauge3'].forEach((ref, i) => {
+        const el = this.$refs[ref];
+        if (el && el[0]) this.todayGauges[i] = echarts.init(el[0]);
+      });
     },
     fetchAll() {
       this.loading = true;
@@ -166,6 +208,7 @@ export default {
           this.renderDailyChart();
           this.renderTagChart();
           this.renderTopChart();
+          this.renderTodayChart();
         });
       });
     },
@@ -220,6 +263,35 @@ export default {
         }, true);
         return;
       }
+      if (this.dailyChartType === 'line') {
+        this.dailyChart.setOption({
+          tooltip: {
+            trigger: 'axis',
+            formatter: params => tooltipText(params[0].name, params[0].value)
+          },
+          grid: { left: 50, right: 30, top: 30, bottom: 30 },
+          xAxis: { type: 'category', data: days, boundaryGap: false },
+          yAxis: { type: 'value', name: metric.unit, minInterval: 1 },
+          series: [{
+            name: metric.label,
+            type: 'line',
+            data: values,
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 8,
+            lineStyle: { color: metric.color, width: 3 },
+            itemStyle: { color: metric.color },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: `${metric.color}55` },
+                { offset: 1, color: `${metric.color}11` }
+              ])
+            },
+            label: { show: true, position: 'top', color: metric.color }
+          }]
+        }, true);
+        return;
+      }
       this.dailyChart.setOption({
         tooltip: {
           trigger: 'axis',
@@ -244,6 +316,140 @@ export default {
           }
         }]
       }, true);
+    },
+    renderTodayChart() {
+      if (!this.todayChart) return;
+      if (!this.todayData) {
+        this.todayChart.setOption({
+          title: {
+            text: '暂无今日数据',
+            left: 'center',
+            top: 'middle',
+            textStyle: { fontSize: 14, color: '#909399', fontWeight: 'normal' }
+          },
+          series: []
+        }, true);
+        return;
+      }
+      const d = this.todayData;
+      const indicators = [
+        { name: '刷题数量', value: d.count || 0, unit: '题', color: '#667eea', icon: '\ue6a0' },
+        { name: '刷题时间', value: ((d.duration || 0) / 60).toFixed(1) - 0, unit: '分钟', color: '#764ba2', icon: '\ue6a3' },
+        { name: '掌握数量', value: d.mastered || 0, unit: '题', color: '#67c23a', icon: '\ue6a4' },
+        { name: '收藏数量', value: d.favorite || 0, unit: '题', color: '#f56c6c', icon: '\ue6a2' }
+      ];
+      const names = indicators.map(i => i.name);
+      const values = indicators.map(i => i.value);
+      const maxVal = Math.max(...values, 1) * 1.3;
+
+      if (this.todayChartType === 'radar') {
+        this.todayChart.setOption({
+          color: ['#667eea'],
+          tooltip: { trigger: 'item' },
+          legend: { bottom: 0, data: ['今日'] },
+          radar: {
+            center: ['50%', '48%'],
+            radius: '62%',
+            indicator: indicators.map(i => ({ name: `${i.name}\n(${i.unit})`, max: maxVal })),
+            axisName: { color: '#606266', fontSize: 12 }
+          },
+          series: [{
+            type: 'radar',
+            name: '今日',
+            data: [{ value: values, name: '今日' }],
+            symbol: 'circle',
+            symbolSize: 6,
+            lineStyle: { color: '#667eea', width: 2 },
+            itemStyle: { color: '#667eea', borderColor: '#fff', borderWidth: 1 },
+            areaStyle: { color: 'rgba(102,126,234,0.25)' },
+            label: { show: true, fontSize: 11, color: '#303133' }
+          }]
+        }, true);
+        return;
+      }
+
+      if (this.todayChartType === 'gauge') {
+        const gaugeMax = Math.max(...values, 1) * 1.4;
+        if (!this.todayGauges[0]) {
+          this.$nextTick(() => {
+            this.initGaugeCharts();
+            this.renderTodayChart();
+          });
+          return;
+        }
+        indicators.forEach((item, i) => {
+          const chart = this.todayGauges[i];
+          if (!chart) return;
+          chart.setOption({
+            series: [{
+              type: 'gauge',
+              center: ['50%', '52%'],
+              radius: '78%',
+              min: 0,
+              max: gaugeMax,
+              startAngle: 210,
+              endAngle: -30,
+              splitNumber: 4,
+              axisLine: {
+                lineStyle: {
+                  width: 12,
+                  color: [[values[i] / gaugeMax, item.color], [1, '#eee']]
+                }
+              },
+              axisTick: { show: false },
+              splitLine: { show: false },
+              axisLabel: { show: false },
+              pointer: { length: '60%', width: 5, itemStyle: { color: item.color } },
+              detail: {
+                formatter: `{value} ${item.unit}`,
+                fontSize: 13,
+                offsetCenter: [0, '62%'],
+                color: '#303133'
+              },
+              title: { offsetCenter: [0, '90%'], fontSize: 12, color: '#606266' },
+              data: [{ value: values[i], name: item.name }]
+            }]
+          }, true);
+        });
+        return;
+      }
+
+      if (this.todayChartType === 'funnel') {
+        const funnelIndicators = indicators.map((item, i) => ({
+          name: item.name,
+          value: values[i],
+          unit: item.unit
+        })).sort((a, b) => b.value - a.value);
+        this.todayChart.setOption({
+          tooltip: {
+            trigger: 'item',
+            formatter: p => `${p.name}：${p.value} ${funnelIndicators[p.dataIndex].unit}`
+          },
+          legend: { bottom: 0 },
+          series: [{
+            type: 'funnel',
+            left: '15%',
+            width: '70%',
+            top: 20,
+            bottom: 40,
+            minSize: '20%',
+            gap: 4,
+            label: {
+              show: true,
+              position: 'inside',
+              fontSize: 13,
+              formatter: p => `${p.name}  ${p.value}`
+            },
+            itemStyle: {
+              borderColor: '#fff',
+              borderWidth: 2,
+              borderRadius: 4
+            },
+            data: funnelIndicators
+          }]
+        }, true);
+        return;
+      }
     },
     tagName(t) {
       return TAG_LABELS[t] || `标签${t}`;
@@ -290,6 +496,40 @@ export default {
         }, true);
         return;
       }
+      if (this.tagChartType === 'line') {
+        this.tagChart.setOption({
+          tooltip: {
+            trigger: 'axis',
+            formatter: params => tooltipText(params[0].name, params[0].value)
+          },
+          grid: { left: 60, right: 30, top: 30, bottom: 60 },
+          xAxis: {
+            type: 'category',
+            data: names,
+            boundaryGap: false,
+            axisLabel: { rotate: this.mobile ? 40 : 25, interval: 0 }
+          },
+          yAxis: { type: 'value', name: metric.unit, minInterval: 1 },
+          series: [{
+            name: metric.label,
+            type: 'line',
+            data: values,
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 8,
+            lineStyle: { color: '#667eea', width: 3 },
+            itemStyle: { color: '#667eea' },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: '#667eea55' },
+                { offset: 1, color: '#667eea11' }
+              ])
+            },
+            label: { show: true, position: 'top', fontSize: 10, color: '#667eea' }
+          }]
+        }, true);
+        return;
+      }
       this.tagChart.setOption({
         tooltip: {
           trigger: 'axis',
@@ -324,7 +564,6 @@ export default {
       const metric = TOP_METRICS[this.topTab];
       const rows = (this.topData[metric.key] || []).slice(0, 10);
 
-      // 空数据处理：清空图表并显示提示
       if (!rows.length) {
         this.topChart.setOption({
           title: {
@@ -340,117 +579,111 @@ export default {
 
       const names = rows.map((r, i) => {
         const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
-        if (!q) return `第 ${i + 1} 名（题 #${r.id}）`;
-        return q.length > 18 ? q.slice(0, 18) + '…' : q;
+        if (!q) return `第 ${i + 1} 名`;
+        return q.length > 14 ? q.slice(0, 14) + '…' : q;
       });
       const fullNames = rows.map((r, i) => {
         const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
         return q || `第 ${i + 1} 名（题 #${r.id}）`;
       });
       const values = rows.map(r => Number(r.value) || 0);
-      const maxVal = Math.max(...values, 1);
-      const minVal = Math.min(...values, 0);
+      const tooltipText = (name, value) => `${name}<br/>${metric.label}：${value} ${metric.unit}`;
 
-      if (this.topChartType === 'rose') {
+      if (this.topChartType === 'pie') {
         this.topChart.setOption({
           color: CHART_COLORS,
           tooltip: {
             trigger: 'item',
             formatter: p => {
               const full = fullNames[p.dataIndex] || p.name;
-              return `${full}<br/>${metric.label}：${p.value} ${metric.unit}`;
+              return `${full}<br/>${metric.label}：${p.value} ${metric.unit}（${p.percent}%）`;
             }
           },
           legend: { bottom: 0, type: 'scroll' },
           series: [{
             name: metric.label,
             type: 'pie',
-            radius: ['15%', '70%'],
+            radius: ['30%', '62%'],
             center: ['50%', '46%'],
-            roseType: 'radius',
             avoidLabelOverlap: true,
-            itemStyle: {
-              borderRadius: 6,
-              borderColor: '#fff',
-              borderWidth: 2
-            },
+            itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
             label: { fontSize: 11, formatter: '{b}\n{c}' + metric.unit },
-            labelLine: { length: 8, length2: 6 },
             data: names.map((n, i) => ({ name: n, value: values[i] }))
           }]
         }, true);
         return;
       }
 
-      // 气泡图：x=排名（1-10），y=数值，气泡大小=数值占比，颜色按数值梯度
-      const bubbleData = values.map((v, i) => ({
-        name: names[i],
-        value: [i + 1, v, v], // [x排名, y数值, 气泡大小依据]
-        fullName: fullNames[i],
-        itemStyle: {
-          color: new echarts.graphic.RadialGradient(0.4, 0.4, 0.6, [
-            { offset: 0, color: CHART_COLORS[i % CHART_COLORS.length] + 'cc' },
-            { offset: 1, color: CHART_COLORS[i % CHART_COLORS.length] + '66' }
-          ]),
-          borderColor: '#fff',
-          borderWidth: 2,
-          shadowBlur: 12,
-          shadowColor: CHART_COLORS[i % CHART_COLORS.length] + '44'
-        }
-      }));
-      const sizeRange = this.mobile ? [18, 60] : [24, 80];
+      if (this.topChartType === 'line') {
+        this.topChart.setOption({
+          tooltip: {
+            trigger: 'axis',
+            formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${p[0].value} ${metric.unit}`
+          },
+          grid: { left: 60, right: 40, top: 30, bottom: 100 },
+          xAxis: {
+            type: 'category',
+            data: names,
+            boundaryGap: false,
+            axisLabel: { rotate: this.mobile ? 45 : 30, interval: 0, fontSize: 11 }
+          },
+          yAxis: { type: 'value', name: metric.unit, minInterval: 1 },
+          series: [{
+            name: metric.label,
+            type: 'line',
+            data: values,
+            smooth: true,
+            symbol: 'circle',
+            symbolSize: 10,
+            lineStyle: { color: '#667eea', width: 3 },
+            itemStyle: { color: '#667eea' },
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: '#667eea55' },
+                { offset: 1, color: '#667eea11' }
+              ])
+            },
+            label: { show: true, position: 'top', fontSize: 11, color: '#667eea' }
+          }]
+        }, true);
+        return;
+      }
+
+      // bar chart
       this.topChart.setOption({
         tooltip: {
-          trigger: 'item',
-          formatter: p => {
-            return `TOP ${p.value[0]}<br/>${p.data.fullName}<br/>${metric.label}：${p.value[1]} ${metric.unit}`;
-          }
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${p[0].value} ${metric.unit}`
         },
-        grid: { left: 60, right: 40, top: 30, bottom: 50 },
+        grid: { left: 60, right: 30, top: 30, bottom: 100 },
         xAxis: {
-          type: 'value',
-          name: '排名',
-          min: 0,
-          max: 11,
-          interval: 1,
-          axisLabel: { fontSize: 11, color: '#909399' },
-          splitLine: { show: false }
+          type: 'category',
+          data: names,
+          axisLabel: { rotate: this.mobile ? 45 : 30, interval: 0, fontSize: 11 }
         },
-        yAxis: {
-          type: 'value',
-          name: metric.unit,
-          minInterval: 1,
-          axisLabel: { fontSize: 11, color: '#909399' },
-          splitLine: { lineStyle: { type: 'dashed', color: '#ebeef5' } }
-        },
+        yAxis: { type: 'value', name: metric.unit, minInterval: 1 },
         series: [{
           name: metric.label,
-          type: 'scatter',
-          data: bubbleData,
-          symbolSize: val => {
-            // 线性映射到 sizeRange
-            if (maxVal === minVal) return (sizeRange[0] + sizeRange[1]) / 2;
-            return sizeRange[0] + (val[2] - minVal) / (maxVal - minVal) * (sizeRange[1] - sizeRange[0]);
-          },
-          label: {
-            show: true,
-            position: 'top',
-            formatter: p => p.value[1],
-            fontSize: 11,
-            fontWeight: 'bold',
-            color: '#4a5568'
-          },
-          emphasis: {
-            scale: 1.2,
-            label: { fontSize: 13, fontWeight: 'bold' }
+          type: 'bar',
+          data: values,
+          barMaxWidth: 32,
+          label: { show: true, position: 'top', fontSize: 11 },
+          itemStyle: {
+            borderRadius: [6, 6, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: '#667eea' },
+              { offset: 1, color: '#764ba2' }
+            ])
           }
         }]
       }, true);
     },
     handleResize() {
-      ['dailyChart', 'tagChart', 'topChart'].forEach(k => {
+      ['dailyChart', 'tagChart', 'topChart', 'todayChart'].forEach(k => {
         if (this[k]) this[k].resize();
       });
+      this.todayGauges.forEach(g => { if (g) g.resize(); });
     }
   }
 };
@@ -512,6 +745,11 @@ export default {
   color: #667eea;
   font-size: 16px;
 }
+.card-subtitle {
+  font-size: 12px;
+  color: #909399;
+  font-weight: normal;
+}
 .header-controls {
   display: flex;
   align-items: center;
@@ -522,11 +760,20 @@ export default {
   width: 100%;
 }
 .chart-daily { height: 280px; }
+.chart-today { height: 300px; }
+.today-gauge-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.chart-today-gauge-item { height: 180px; }
 .chart-tag { height: 320px; }
 .chart-top { height: 400px; }
 
 @media (max-width: 768px) {
   .knowledge-stats-mobile .chart-daily { height: 240px; }
+  .knowledge-stats-mobile .chart-today { height: 260px; }
+  .knowledge-stats-mobile .chart-today-gauge-item { height: 160px; }
   .knowledge-stats-mobile .chart-tag { height: 280px; }
   .knowledge-stats-mobile .chart-top { height: 380px; }
   .knowledge-stats-mobile .card-header {

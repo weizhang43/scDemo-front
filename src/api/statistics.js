@@ -24,3 +24,10 @@ export function getMonthlySales(params) {
     params: withMerchantScope(params)
   });
 }
+
+export function getUserDistribution() {
+  return request({
+    url: '/user/statistics/userDistribution',
+    method: 'get'
+  });
+}
