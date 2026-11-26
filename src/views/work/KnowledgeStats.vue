@@ -9,88 +9,82 @@
     </div>
 
     <div v-loading="loading" class="stats-body">
-      <!-- 今日统计雷达图 -->
-      <el-card class="stats-card" shadow="hover">
-        <div slot="header" class="card-header">
-          <span class="card-title"><i class="el-icon-odometer" /> 今日统计</span>
-          <div class="header-controls">
-            <span class="card-subtitle">{{ todayDate }}</span>
-            <el-radio-group v-model="todayChartType" size="mini" @change="renderTodayChart">
-              <el-radio-button label="radar"><i class="el-icon-share" /> 雷达</el-radio-button>
-              <el-radio-button label="gauge"><i class="el-icon-odometer" /> 仪表</el-radio-button>
-              <el-radio-button label="funnel"><i class="el-icon-s-operation" /> 漏斗</el-radio-button>
-            </el-radio-group>
+      <el-tabs v-model="activeTab" type="border-card" @tab-click="onTabChange">
+        <el-tab-pane label="今日统计" name="today">
+          <div class="tab-chart-wrap">
+            <div class="tab-controls">
+              <span class="card-subtitle">{{ todayDate }}</span>
+              <el-radio-group v-model="todayChartType" size="mini" @change="onTodayTypeChange">
+                <el-radio-button label="radar"><i class="el-icon-share" /> 雷达</el-radio-button>
+                <el-radio-button label="gauge"><i class="el-icon-odometer" /> 仪表</el-radio-button>
+                <el-radio-button label="funnel"><i class="el-icon-s-operation" /> 漏斗</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div ref="todayChart" v-show="todayChartType !== 'gauge' || !todayData" class="chart chart-tab" />
+            <div v-show="todayChartType === 'gauge' && todayData" class="today-gauge-grid">
+              <div v-for="(item, idx) in ['todayGauge0','todayGauge1','todayGauge2','todayGauge3']" :key="idx" :ref="item" class="chart chart-today-gauge-item" />
+            </div>
           </div>
-        </div>
-        <div ref="todayChart" v-show="todayChartType !== 'gauge' || !todayData" class="chart chart-today" />
-        <div v-show="todayChartType === 'gauge' && todayData" class="today-gauge-grid">
-          <div v-for="(item, idx) in ['todayGauge0','todayGauge1','todayGauge2','todayGauge3']" :key="idx" :ref="item" class="chart chart-today-gauge-item" />
-        </div>
-      </el-card>
+        </el-tab-pane>
 
-      <!-- 时间维度 -->
-      <el-card class="stats-card" shadow="hover">
-        <div slot="header" class="card-header">
-          <span class="card-title"><i class="el-icon-date" /> 近七天时间维度</span>
-          <div class="header-controls">
-            <el-radio-group v-model="dailyTab" size="mini" @change="renderDailyChart">
-              <el-radio-button label="count">刷题数量</el-radio-button>
-              <el-radio-button label="favorite">收藏数量</el-radio-button>
-              <el-radio-button label="note">笔记数量</el-radio-button>
-              <el-radio-button label="mastered">掌握数量</el-radio-button>
-              <el-radio-button label="duration">刷题时间</el-radio-button>
-            </el-radio-group>
-            <el-radio-group v-model="dailyChartType" size="mini" @change="renderDailyChart">
-              <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
-              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
-              <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
-            </el-radio-group>
+        <el-tab-pane label="近七天时间维度" name="daily">
+          <div class="tab-chart-wrap">
+            <div class="tab-controls">
+              <el-radio-group v-model="dailyTab" size="mini" @change="renderDailyChart">
+                <el-radio-button label="count">刷题数量</el-radio-button>
+                <el-radio-button label="favorite">收藏数量</el-radio-button>
+                <el-radio-button label="note">笔记数量</el-radio-button>
+                <el-radio-button label="mastered">掌握数量</el-radio-button>
+                <el-radio-button label="duration">刷题时间</el-radio-button>
+              </el-radio-group>
+              <el-radio-group v-model="dailyChartType" size="mini" @change="renderDailyChart">
+                <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+                <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
+                <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div ref="dailyChart" class="chart chart-tab" />
           </div>
-        </div>
-        <div ref="dailyChart" class="chart chart-daily" />
-      </el-card>
+        </el-tab-pane>
 
-      <!-- 标签维度 -->
-      <el-card class="stats-card" shadow="hover">
-        <div slot="header" class="card-header">
-          <span class="card-title"><i class="el-icon-collection-tag" /> 标签维度</span>
-          <div class="header-controls">
-            <el-radio-group v-model="tagTab" size="mini" @change="renderTagChart">
-              <el-radio-button label="count">题目数量</el-radio-button>
-              <el-radio-button label="duration">耗时</el-radio-button>
-              <el-radio-button label="favorite">收藏</el-radio-button>
-              <el-radio-button label="note">笔记</el-radio-button>
-              <el-radio-button label="mastered">掌握</el-radio-button>
-            </el-radio-group>
-            <el-radio-group v-model="tagChartType" size="mini" @change="renderTagChart">
-              <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
-              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
-              <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
-            </el-radio-group>
+        <el-tab-pane label="标签维度" name="tag">
+          <div class="tab-chart-wrap">
+            <div class="tab-controls">
+              <el-radio-group v-model="tagTab" size="mini" @change="renderTagChart">
+                <el-radio-button label="count">题目数量</el-radio-button>
+                <el-radio-button label="duration">耗时</el-radio-button>
+                <el-radio-button label="favorite">收藏</el-radio-button>
+                <el-radio-button label="note">笔记</el-radio-button>
+                <el-radio-button label="mastered">掌握</el-radio-button>
+              </el-radio-group>
+              <el-radio-group v-model="tagChartType" size="mini" @change="renderTagChart">
+                <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+                <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
+                <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div ref="tagChart" class="chart chart-tab" />
           </div>
-        </div>
-        <div ref="tagChart" class="chart chart-tag" />
-      </el-card>
+        </el-tab-pane>
 
-      <!-- 试题维度 -->
-      <el-card class="stats-card" shadow="hover">
-        <div slot="header" class="card-header">
-          <span class="card-title"><i class="el-icon-trophy" /> 试题维度 TOP 10</span>
-          <div class="header-controls">
-            <el-radio-group v-model="topTab" size="mini" @change="renderTopChart">
-              <el-radio-button label="note">笔记次数</el-radio-button>
-              <el-radio-button label="duration">耗时</el-radio-button>
-              <el-radio-button label="view">查看次数</el-radio-button>
-            </el-radio-group>
-            <el-radio-group v-model="topChartType" size="mini" @change="renderTopChart">
-              <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
-              <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
-              <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
-            </el-radio-group>
+        <el-tab-pane label="试题维度 TOP 10" name="top">
+          <div class="tab-chart-wrap">
+            <div class="tab-controls">
+              <el-radio-group v-model="topTab" size="mini" @change="renderTopChart">
+                <el-radio-button label="note">笔记次数</el-radio-button>
+                <el-radio-button label="duration">耗时</el-radio-button>
+                <el-radio-button label="view">查看次数</el-radio-button>
+              </el-radio-group>
+              <el-radio-group v-model="topChartType" size="mini" @change="renderTopChart">
+                <el-radio-button label="bar"><i class="el-icon-data-analysis" /> 柱状</el-radio-button>
+                <el-radio-button label="line"><i class="el-icon-data-line" /> 折线</el-radio-button>
+                <el-radio-button label="pie"><i class="el-icon-pie-chart" /> 饼图</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div ref="topChart" class="chart chart-tab" />
           </div>
-        </div>
-        <div ref="topChart" class="chart chart-top" />
-      </el-card>
+        </el-tab-pane>
+      </el-tabs>
     </div>
   </div>
 </template>
@@ -135,6 +129,7 @@ export default {
   data() {
     return {
       loading: false,
+      activeTab: 'today',
       dailyTab: 'count',
       tagTab: 'count',
       topTab: 'note',
@@ -177,10 +172,28 @@ export default {
   },
   methods: {
     initCharts() {
-      this.dailyChart = echarts.init(this.$refs.dailyChart);
-      this.tagChart = echarts.init(this.$refs.tagChart);
-      this.topChart = echarts.init(this.$refs.topChart);
       this.todayChart = echarts.init(this.$refs.todayChart);
+    },
+    onTabChange(tab) {
+      this.$nextTick(() => {
+        if (tab.name === 'today' && !this.todayChart && this.$refs.todayChart) {
+          this.todayChart = echarts.init(this.$refs.todayChart);
+          this.renderTodayChart();
+        } else if (tab.name === 'daily' && !this.dailyChart && this.$refs.dailyChart) {
+          this.dailyChart = echarts.init(this.$refs.dailyChart);
+          this.renderDailyChart();
+        } else if (tab.name === 'tag' && !this.tagChart && this.$refs.tagChart) {
+          this.tagChart = echarts.init(this.$refs.tagChart);
+          this.renderTagChart();
+        } else if (tab.name === 'top' && !this.topChart && this.$refs.topChart) {
+          this.topChart = echarts.init(this.$refs.topChart);
+          this.renderTopChart();
+        }
+        this.handleResize();
+      });
+    },
+    onTodayTypeChange() {
+      this.$nextTick(() => { this.renderTodayChart(); });
     },
     initGaugeCharts() {
       if (this.todayGauges[0]) return;
@@ -205,9 +218,6 @@ export default {
       ]).finally(() => {
         this.loading = false;
         this.$nextTick(() => {
-          this.renderDailyChart();
-          this.renderTagChart();
-          this.renderTopChart();
           this.renderTodayChart();
         });
       });
@@ -333,14 +343,19 @@ export default {
       }
       const d = this.todayData;
       const indicators = [
-        { name: '刷题数量', value: d.count || 0, unit: '题', color: '#667eea', icon: '\ue6a0' },
-        { name: '刷题时间', value: ((d.duration || 0) / 60).toFixed(1) - 0, unit: '分钟', color: '#764ba2', icon: '\ue6a3' },
-        { name: '掌握数量', value: d.mastered || 0, unit: '题', color: '#67c23a', icon: '\ue6a4' },
-        { name: '收藏数量', value: d.favorite || 0, unit: '题', color: '#f56c6c', icon: '\ue6a2' }
+        { name: '刷题数量', value: d.count || 0, unit: '题', color: '#667eea' },
+        { name: '刷题时间', value: ((d.duration || 0) / 60).toFixed(1) - 0, unit: '分钟', color: '#764ba2' },
+        { name: '掌握数量', value: d.mastered || 0, unit: '题', color: '#67c23a' },
+        { name: '收藏数量', value: d.favorite || 0, unit: '题', color: '#f56c6c' }
       ];
-      const names = indicators.map(i => i.name);
       const values = indicators.map(i => i.value);
       const maxVal = Math.max(...values, 1) * 1.3;
+
+      // 非仪表模式下销毁仪表实例，并 resize todayChart（v-show 切回来容器恢复可见尺寸）
+      if (this.todayChartType !== 'gauge') {
+        this.destroyGauges();
+        this.todayChart.resize();
+      }
 
       if (this.todayChartType === 'radar') {
         this.todayChart.setOption({
@@ -365,6 +380,7 @@ export default {
             label: { show: true, fontSize: 11, color: '#303133' }
           }]
         }, true);
+        this.todayChart.resize();
         return;
       }
 
@@ -383,8 +399,8 @@ export default {
           chart.setOption({
             series: [{
               type: 'gauge',
-              center: ['50%', '52%'],
-              radius: '78%',
+              center: ['50%', '55%'],
+              radius: '85%',
               min: 0,
               max: gaugeMax,
               startAngle: 210,
@@ -403,13 +419,14 @@ export default {
               detail: {
                 formatter: `{value} ${item.unit}`,
                 fontSize: 13,
-                offsetCenter: [0, '62%'],
+                offsetCenter: [0, '60%'],
                 color: '#303133'
               },
-              title: { offsetCenter: [0, '90%'], fontSize: 12, color: '#606266' },
+              title: { offsetCenter: [0, '92%'], fontSize: 12, color: '#606266' },
               data: [{ value: values[i], name: item.name }]
             }]
           }, true);
+          chart.resize();
         });
         return;
       }
@@ -448,8 +465,12 @@ export default {
             data: funnelIndicators
           }]
         }, true);
+        this.todayChart.resize();
         return;
       }
+    },
+    destroyGauges() {
+      this.todayGauges.forEach((g, i) => { if (g) { g.dispose(); this.todayGauges[i] = null; } });
     },
     tagName(t) {
       return TAG_LABELS[t] || `标签${t}`;
@@ -713,72 +734,34 @@ export default {
   font-size: 18px;
   color: #667eea;
 }
-.stats-body {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.stats-card {
-  border-radius: 10px;
-  border: 1px solid #ebeef5;
-}
-.stats-card >>> .el-card__header {
-  padding: 12px 16px;
-  background: linear-gradient(180deg, #fafbfd 0%, #f6f8fb 100%);
-}
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #4a5568;
-}
-.card-title i {
-  color: #667eea;
-  font-size: 16px;
-}
 .card-subtitle {
   font-size: 12px;
   color: #909399;
   font-weight: normal;
 }
-.header-controls {
+.tab-chart-wrap {
+  padding: 4px 0;
+}
+.tab-controls {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  margin-bottom: 12px;
 }
 .chart {
   width: 100%;
 }
-.chart-daily { height: 280px; }
-.chart-today { height: 300px; }
+.chart-tab { height: 400px; }
 .today-gauge-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-.chart-today-gauge-item { height: 180px; }
-.chart-tag { height: 320px; }
-.chart-top { height: 400px; }
+.chart-today-gauge-item { height: 190px; }
 
 @media (max-width: 768px) {
-  .knowledge-stats-mobile .chart-daily { height: 240px; }
-  .knowledge-stats-mobile .chart-today { height: 260px; }
-  .knowledge-stats-mobile .chart-today-gauge-item { height: 160px; }
-  .knowledge-stats-mobile .chart-tag { height: 280px; }
-  .knowledge-stats-mobile .chart-top { height: 380px; }
-  .knowledge-stats-mobile .card-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+  .chart-tab { height: 320px; }
+  .chart-today-gauge-item { height: 150px; }
 }
 </style>
