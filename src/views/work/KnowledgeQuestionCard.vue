@@ -1,23 +1,26 @@
 <template>
   <div class="kq-card">
-    <el-tabs v-model="tab" class="kq-tabs">
-      <el-tab-pane label="题干" name="question">
-        <div class="kq-content kq-question" v-html="item.question || '暂无题干'" />
-      </el-tab-pane>
-      <el-tab-pane label="答案" name="answer">
-        <div v-if="item.answer" class="kq-content kq-answer" v-html="item.answer" />
-        <div v-else class="kq-empty">暂无答案</div>
-      </el-tab-pane>
-      <el-tab-pane label="笔记" name="notes">
-        <div v-if="item.notes && item.notes.length" class="kq-notes">
-          <div v-for="n in item.notes" :key="n.id" class="kq-note-item">
-            <div class="kq-note-content">{{ n.content }}</div>
-            <div class="kq-note-time">{{ n.createTime }}</div>
+    <div class="kq-header">
+      <span class="kq-index">{{ index }}</span>
+      <el-tabs v-model="tab" class="kq-tabs">
+        <el-tab-pane label="题干" name="question">
+          <div class="kq-content kq-question" v-html="item.question || '暂无题干'" />
+        </el-tab-pane>
+        <el-tab-pane label="答案" name="answer">
+          <div v-if="item.answer" class="kq-content kq-answer" v-html="item.answer" />
+          <div v-else class="kq-empty">暂无答案</div>
+        </el-tab-pane>
+        <el-tab-pane label="笔记" name="notes">
+          <div v-if="item.notes && item.notes.length" class="kq-notes">
+            <div v-for="n in item.notes" :key="n.id" class="kq-note-item">
+              <div class="kq-note-content">{{ n.content }}</div>
+              <div class="kq-note-time">{{ n.createTime }}</div>
+            </div>
           </div>
-        </div>
-        <div v-else class="kq-empty">暂无笔记</div>
-      </el-tab-pane>
-    </el-tabs>
+          <div v-else class="kq-empty">暂无笔记</div>
+        </el-tab-pane>
+      </el-tabs>
+    </div>
   </div>
 </template>
 
@@ -25,14 +28,16 @@
 export default {
   name: 'KnowledgeQuestionCard',
   props: {
-    item: { type: Object, required: true }
+    item: { type: Object, required: true },
+    index: { type: [Number, String], default: null },
+    defaultTab: { type: String, default: 'question' }
   },
   data() {
-    return { tab: 'question' };
+    return { tab: this.defaultTab };
   },
   watch: {
     'item.id'() {
-      this.tab = 'question';
+      this.tab = this.defaultTab;
     }
   }
 };
@@ -42,18 +47,43 @@ export default {
 .kq-card {
   overflow: hidden;
   border: 1px solid #f0f0f0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fff;
+  box-shadow: 0 1px 3px rgba(31, 45, 77, 0.04);
+}
+.kq-header {
+  display: flex;
+  align-items: center;
+}
+.kq-index {
+  flex-shrink: 0;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  margin: 10px 0 0 20px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kq-tabs {
+  flex: 1;
+  min-width: 0;
 }
 .kq-tabs >>> .el-tabs__header {
   margin: 0;
   padding: 0 20px;
-  background: #fafafa;
+  background: transparent;
   border-bottom: 1px solid #f0f0f0;
 }
 .kq-tabs >>> .el-tabs__nav-wrap::after {
-  height: 1px;
-  background: #f0f0f0;
+  display: none;
 }
 .kq-tabs >>> .el-tabs__item {
   height: 44px;
@@ -63,15 +93,16 @@ export default {
   line-height: 44px;
 }
 .kq-tabs >>> .el-tabs__item.is-active {
-  color: #1677ff;
+  color: #667eea;
   font-weight: 500;
 }
 .kq-tabs >>> .el-tabs__item:hover {
-  color: #1677ff;
+  color: #667eea;
 }
 .kq-tabs >>> .el-tabs__active-bar {
-  height: 2px;
-  background: #1677ff;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
 }
 .kq-tabs >>> .el-tabs__content {
   padding: 20px;
@@ -123,11 +154,23 @@ export default {
   overflow-y: auto;
 }
 .kq-note-item {
-  padding: 12px 16px;
+  position: relative;
+  padding: 12px 16px 12px 20px;
   border: 1px solid #f0f0f0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #fafafa;
   margin-bottom: 12px;
+}
+.kq-note-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+  opacity: 0.7;
 }
 .kq-note-item:last-child {
   margin-bottom: 0;
@@ -147,6 +190,9 @@ export default {
 }
 
 @media (max-width: 768px) {
+  .kq-card {
+    border-radius: 8px;
+  }
   .kq-tabs >>> .el-tabs__header {
     padding: 0 12px;
   }
@@ -164,7 +210,7 @@ export default {
     max-height: 300px;
   }
   .kq-note-item {
-    padding: 12px;
+    padding: 12px 12px 12px 16px;
   }
 }
 </style>

@@ -10,10 +10,11 @@ echarts.use([
   CanvasRenderer
 ]);
 
-// 沿用站内紫色渐变主题的系列配色
+// 品牌紫色系图表配色：主色优先，辅以柔和辅助色，保持专业与辨识度
 export const CHART_COLORS = [
   '#667eea', '#764ba2', '#8e9efc', '#a78bda',
-  '#5a6fd6', '#c3aed6', '#9d7bd8'
+  '#5a6fd6', '#c3aed6', '#9d7bd8', '#67c23a',
+  '#e6a23c', '#f56c6c'
 ];
 
 export default echarts;

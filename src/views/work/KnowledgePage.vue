@@ -14,7 +14,7 @@
             @click="showStats = !showStats"
           >
             <i :class="showStats ? 'el-icon-back' : 'el-icon-data-analysis'" />
-            <span>{{ showStats ? '返回刷题' : '刷题统计' }}</span>
+            <span>{{ showStats ? '返回学习' : '学习统计' }}</span>
           </button>
           <router-link v-if="!showStats" to="/portal" class="back-link">
             <i class="el-icon-back" />
