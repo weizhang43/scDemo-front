@@ -16,7 +16,7 @@
             <i :class="showStats ? 'el-icon-back' : 'el-icon-data-analysis'" />
             <span>{{ showStats ? '返回刷题' : '刷题统计' }}</span>
           </button>
-          <router-link to="/portal" class="back-link">
+          <router-link v-if="!showStats" to="/portal" class="back-link">
             <i class="el-icon-back" />
             返回首页
           </router-link>

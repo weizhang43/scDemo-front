@@ -146,6 +146,39 @@ export function getKnowledgeDailyStats() {
   });
 }
 
+// 单日统计：按日期（yyyy-MM-dd）查询刷题/收藏/笔记/掌握/耗时
+export function getKnowledgeDailyStatByDate(date) {
+  return request({
+    url: `/user/knowledge/stats/daily/${date}`,
+    method: 'get'
+  });
+}
+
+// 某日某类型（view/favorite/mastered）对应的题目列表（含答案与笔记）
+export function getKnowledgeDailyQuestions(date, type) {
+  return request({
+    url: `/user/knowledge/stats/daily/${date}/questions`,
+    method: 'get',
+    params: { type }
+  });
+}
+
+// 某日刷题耗时按题目聚合（秒），用于玫瑰图
+export function getKnowledgeDailyDurationByQuestion(date) {
+  return request({
+    url: `/user/knowledge/stats/daily/${date}/durationByQuestion`,
+    method: 'get'
+  });
+}
+
+// 某日已刷题中随机取 5 道（含答案与笔记）
+export function getKnowledgeDailyRandomPractice(date) {
+  return request({
+    url: `/user/knowledge/stats/daily/${date}/randomPractice`,
+    method: 'get'
+  });
+}
+
 // 标签维度：各标签数量/耗时/收藏/笔记/掌握统计
 export function getKnowledgeTagDetailStats() {
   return request({

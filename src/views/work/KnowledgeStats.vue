@@ -8,14 +8,20 @@
           <p>回顾练习投入与掌握情况，发现需要巩固的知识点</p>
         </div>
       </div>
-      <el-button class="stats-refresh" size="small" icon="el-icon-refresh" :loading="loading" @click="fetchAll">刷新</el-button>
+      <el-button
+        class="stats-refresh"
+        size="small"
+        icon="el-icon-refresh"
+        :loading="loading"
+        @click="fetchAll"
+      >刷新数据</el-button>
     </div>
 
     <div v-loading="loading" class="stats-body">
       <el-tabs v-model="activeTab" class="stats-tabs" @tab-click="onTabChange">
-        <el-tab-pane label="今日统计" name="today">
+        <el-tab-pane label="单日统计" name="today">
           <div class="today-overview">
-            <div v-for="item in todayMetrics" :key="item.key" class="today-metric">
+            <div v-for="item in todayMetrics" :key="item.key" class="today-metric today-metric-clickable" @click="openMetricDialog(item.key)">
               <div class="today-metric-label">
                 <span class="metric-dot" :style="{ backgroundColor: item.color }" />
                 {{ item.name }}
@@ -28,10 +34,28 @@
           <div class="chart-panel">
             <div class="chart-panel-heading">
               <div>
-                <h3 class="chart-title">今日数据分布</h3>
-                <p class="chart-description">通过不同图形直观查看今日各项练习数据</p>
+                <h3 class="chart-title">单日数据分布</h3>
+                <p class="chart-description">通过不同图形直观查看当日各项练习数据</p>
               </div>
-              <span class="date-badge"><i class="el-icon-date" />{{ todayDate }}</span>
+              <div class="heading-actions">
+                <el-button
+                  v-if="todayData && todayData.count > 5"
+                  size="small"
+                  type="primary"
+                  plain
+                  icon="el-icon-magic-stick"
+                  @click="openRandomDialog"
+                >随机练习</el-button>
+                <el-date-picker
+                  v-model="selectedDate"
+                  type="date"
+                  value-format="yyyy-MM-dd"
+                  :clearable="false"
+                  size="small"
+                  class="date-picker"
+                  @change="onDateChange"
+                />
+              </div>
             </div>
             <div class="tab-controls tab-controls-end">
               <div class="control-group">
@@ -154,12 +178,103 @@
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <!-- 刷题数量详情 -->
+    <el-dialog
+      :visible.sync="countDialogVisible"
+      :title="`${selectedDate} 刷题详情（共 ${countList.length} 题）`"
+      width="720px"
+      custom-class="stats-dialog"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <div v-loading="countLoading" class="dialog-list">
+        <template v-if="countList.length">
+          <KnowledgeQuestionCard v-for="item in countList" :key="item.id" :item="item" class="dialog-card" />
+        </template>
+        <el-empty v-else-if="!countLoading" description="当日暂无刷题记录" />
+      </div>
+    </el-dialog>
+
+    <!-- 刷题时间玫瑰图 -->
+    <el-dialog
+      :visible.sync="durationDialogVisible"
+      :title="`${selectedDate} 刷题时间分布`"
+      width="720px"
+      custom-class="stats-dialog"
+      :close-on-click-modal="false"
+      append-to-body
+      @opened="onDurationDialogOpened"
+      @closed="onDurationDialogClosed"
+    >
+      <div v-loading="durationLoading">
+        <div v-show="durationList.length" ref="roseChart" class="rose-chart" />
+        <el-empty v-if="!durationLoading && !durationList.length" description="当日暂无刷题耗时数据" />
+      </div>
+    </el-dialog>
+
+    <!-- 掌握数量列表 -->
+    <el-dialog
+      :visible.sync="masteredDialogVisible"
+      :title="`${selectedDate} 已掌握题目（共 ${masteredList.length} 题）`"
+      width="720px"
+      custom-class="stats-dialog"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <div v-loading="masteredLoading" class="dialog-list">
+        <template v-if="masteredList.length">
+          <KnowledgeQuestionCard v-for="item in masteredList" :key="item.id" :item="item" class="dialog-card" />
+        </template>
+        <el-empty v-else-if="!masteredLoading" description="当日暂无掌握题目" />
+      </div>
+    </el-dialog>
+
+    <!-- 收藏数量列表 -->
+    <el-dialog
+      :visible.sync="favoriteDialogVisible"
+      :title="`${selectedDate} 收藏题目（共 ${favoriteList.length} 题）`"
+      width="720px"
+      custom-class="stats-dialog"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <div v-loading="favoriteLoading" class="dialog-list">
+        <template v-if="favoriteList.length">
+          <KnowledgeQuestionCard v-for="item in favoriteList" :key="item.id" :item="item" class="dialog-card" />
+        </template>
+        <el-empty v-else-if="!favoriteLoading" description="当日暂无收藏题目" />
+      </div>
+    </el-dialog>
+
+    <!-- 随机练习 -->
+    <el-dialog
+      :visible.sync="randomDialogVisible"
+      :title="`${selectedDate} 随机练习（${randomIndex + 1} / ${randomList.length}）`"
+      width="720px"
+      custom-class="stats-dialog"
+      :close-on-click-modal="false"
+      append-to-body
+    >
+      <div v-loading="randomLoading">
+        <template v-if="currentRandom">
+          <KnowledgeQuestionCard :key="currentRandom.id" :item="currentRandom" />
+          <div class="random-actions">
+            <el-button size="small" icon="el-icon-arrow-left" :disabled="randomIndex === 0" @click="randomIndex--">上一题</el-button>
+            <el-button size="small" :disabled="randomIndex >= randomList.length - 1" @click="randomIndex++">下一题<i class="el-icon-arrow-right el-icon--right" /></el-button>
+            <el-button size="small" type="primary" plain icon="el-icon-refresh" @click="refreshRandom">换一批</el-button>
+          </div>
+        </template>
+        <el-empty v-else-if="!randomLoading" description="当日刷题数不足，无法随机练习" />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script>
-import { getKnowledgeDailyStats, getKnowledgeTagDetailStats, getKnowledgeQuestionTopStats } from '../../api/knowledge';
+import { getKnowledgeDailyStats, getKnowledgeTagDetailStats, getKnowledgeQuestionTopStats, getKnowledgeDailyStatByDate, getKnowledgeDailyQuestions, getKnowledgeDailyDurationByQuestion, getKnowledgeDailyRandomPractice } from '../../api/knowledge';
 import echarts, { CHART_COLORS } from '../statistics/echarts';
+import KnowledgeQuestionCard from './KnowledgeQuestionCard.vue';
 
 const TAG_LABELS = {
   1: 'Java基础', 2: 'Java集合', 3: '多线程JUC', 4: 'JVM调优',
@@ -191,6 +306,7 @@ const TOP_METRICS = {
 
 export default {
   name: 'KnowledgeStats',
+  components: { KnowledgeQuestionCard },
   props: {
     mobile: { type: Boolean, default: false }
   },
@@ -212,7 +328,26 @@ export default {
       tagChart: null,
       topChart: null,
       todayChart: null,
-      todayGauges: [null, null, null, null]
+      todayGauges: [null, null, null, null],
+      selectedDate: '',
+      singleDayData: null,
+      countDialogVisible: false,
+      countLoading: false,
+      countList: [],
+      durationDialogVisible: false,
+      durationLoading: false,
+      durationList: [],
+      roseChart: null,
+      masteredDialogVisible: false,
+      masteredLoading: false,
+      masteredList: [],
+      favoriteDialogVisible: false,
+      favoriteLoading: false,
+      favoriteList: [],
+      randomDialogVisible: false,
+      randomLoading: false,
+      randomList: [],
+      randomIndex: 0
     };
   },
   computed: {
@@ -221,9 +356,7 @@ export default {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     },
     todayData() {
-      if (!this.dailyData.length) return null;
-      const today = this.todayDate;
-      return this.dailyData.find(r => (r.date || '').slice(0, 10) === today) || null;
+      return this.singleDayData;
     },
     todayMetrics() {
       const data = this.todayData || {};
@@ -233,11 +366,16 @@ export default {
         { key: 'mastered', name: '掌握数量', value: data.mastered || 0, unit: '题', color: '#67c23a' },
         { key: 'favorite', name: '收藏数量', value: data.favorite || 0, unit: '题', color: '#f56c6c' }
       ];
+    },
+    currentRandom() {
+      return this.randomList[this.randomIndex] || null;
     }
   },
   mounted() {
+    this.selectedDate = this.todayDate;
     this.initCharts();
     this.fetchAll();
+    this.fetchSingleDay();
     window.addEventListener('resize', this.handleResize);
   },
   beforeDestroy() {
@@ -245,6 +383,7 @@ export default {
     ['dailyChart', 'tagChart', 'topChart', 'todayChart'].forEach(k => {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     });
+    if (this.roseChart) { this.roseChart.dispose(); this.roseChart = null; }
     this.todayGauges.forEach((g, i) => { if (g) { g.dispose(); this.todayGauges[i] = null; } });
   },
   methods: {
@@ -297,6 +436,139 @@ export default {
         this.$nextTick(() => {
           this.renderTodayChart();
         });
+      });
+    },
+    fetchSingleDay() {
+      if (!this.selectedDate) return;
+      getKnowledgeDailyStatByDate(this.selectedDate).then(res => {
+        this.singleDayData = res.daoResult || null;
+        this.$nextTick(() => { this.renderTodayChart(); });
+      }).catch(() => {
+        this.singleDayData = null;
+        this.$nextTick(() => { this.renderTodayChart(); });
+      });
+    },
+    onDateChange() {
+      this.countDialogVisible = false;
+      this.durationDialogVisible = false;
+      this.masteredDialogVisible = false;
+      this.favoriteDialogVisible = false;
+      this.randomDialogVisible = false;
+      this.fetchSingleDay();
+    },
+    truncate(html, n = 15) {
+      const text = String(html || '').replace(/<[^>]*>/g, '').trim();
+      if (!text) return '';
+      return text.length > n ? text.slice(0, n) + '...' : text;
+    },
+    openMetricDialog(key) {
+      if (!this.selectedDate) return;
+      const data = this.todayData || {};
+      const valueMap = { count: data.count, duration: data.duration, mastered: data.mastered, favorite: data.favorite };
+      const value = Number(valueMap[key]) || 0;
+      if (!value) {
+        this.$message.info(`当日${this.metricName(key)}为 0，暂无详情`);
+        return;
+      }
+      if (key === 'count') this.openCountDialog();
+      else if (key === 'duration') this.openDurationDialog();
+      else if (key === 'mastered') this.openMasteredDialog();
+      else if (key === 'favorite') this.openFavoriteDialog();
+    },
+    metricName(key) {
+      const map = { count: '刷题数量', duration: '刷题时间', mastered: '掌握数量', favorite: '收藏数量' };
+      return map[key] || '';
+    },
+    openCountDialog() {
+      this.countDialogVisible = true;
+      this.countLoading = true;
+      getKnowledgeDailyQuestions(this.selectedDate, 'view').then(res => {
+        this.countList = res.dataList || [];
+      }).catch(() => { this.countList = []; }).finally(() => {
+        this.countLoading = false;
+      });
+    },
+    openMasteredDialog() {
+      this.masteredDialogVisible = true;
+      this.masteredLoading = true;
+      getKnowledgeDailyQuestions(this.selectedDate, 'master').then(res => {
+        this.masteredList = res.dataList || [];
+      }).catch(() => { this.masteredList = []; }).finally(() => {
+        this.masteredLoading = false;
+      });
+    },
+    openFavoriteDialog() {
+      this.favoriteDialogVisible = true;
+      this.favoriteLoading = true;
+      getKnowledgeDailyQuestions(this.selectedDate, 'favorite').then(res => {
+        this.favoriteList = res.dataList || [];
+      }).catch(() => { this.favoriteList = []; }).finally(() => {
+        this.favoriteLoading = false;
+      });
+    },
+    openDurationDialog() {
+      this.durationDialogVisible = true;
+      this.durationLoading = true;
+      getKnowledgeDailyDurationByQuestion(this.selectedDate).then(res => {
+        this.durationList = res.dataList || [];
+      }).catch(() => { this.durationList = []; }).finally(() => {
+        this.durationLoading = false;
+      });
+    },
+    onDurationDialogOpened() {
+      this.$nextTick(() => {
+        if (this.durationList.length) this.renderRoseChart();
+      });
+    },
+    onDurationDialogClosed() {
+      if (this.roseChart) { this.roseChart.dispose(); this.roseChart = null; }
+    },
+    renderRoseChart() {
+      if (!this.$refs.roseChart) return;
+      if (this.roseChart) { this.roseChart.dispose(); this.roseChart = null; }
+      this.roseChart = echarts.init(this.$refs.roseChart);
+      const data = this.durationList.map(r => ({
+        name: this.truncate(r.question, 15) || `题 #${r.id}`,
+        value: r.value || 0
+      }));
+      this.roseChart.setOption({
+        color: CHART_COLORS,
+        tooltip: {
+          trigger: 'item',
+          formatter: p => `${p.name}<br/>耗时：${p.value} 秒（${p.percent}%）`
+        },
+        legend: { bottom: 0, type: 'scroll' },
+        series: [{
+          name: '刷题时间',
+          type: 'pie',
+          roseType: 'radius',
+          radius: ['15%', '72%'],
+          center: ['50%', '46%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+          label: { fontSize: 11, formatter: '{b}\n{c} 秒' },
+          data
+        }]
+      }, true);
+      this.roseChart.resize();
+    },
+    openRandomDialog() {
+      this.randomDialogVisible = true;
+      this.fetchRandomList();
+    },
+    refreshRandom() {
+      this.fetchRandomList();
+    },
+    fetchRandomList() {
+      this.randomLoading = true;
+      getKnowledgeDailyRandomPractice(this.selectedDate).then(res => {
+        this.randomList = res.dataList || [];
+        this.randomIndex = 0;
+      }).catch(() => {
+        this.randomList = [];
+        this.randomIndex = 0;
+      }).finally(() => {
+        this.randomLoading = false;
       });
     },
     last7Days() {
@@ -409,7 +681,7 @@ export default {
       if (!this.todayData) {
         this.todayChart.setOption({
           title: {
-            text: '暂无今日数据',
+            text: '暂无当日数据',
             left: 'center',
             top: 'middle',
             textStyle: { fontSize: 14, color: '#909399', fontWeight: 'normal' }
@@ -774,6 +1046,7 @@ export default {
       ['dailyChart', 'tagChart', 'topChart', 'todayChart'].forEach(k => {
         if (this[k]) this[k].resize();
       });
+      if (this.roseChart) this.roseChart.resize();
       this.todayGauges.forEach(g => { if (g) g.resize(); });
     }
   }
@@ -782,12 +1055,16 @@ export default {
 
 <style scoped>
 .knowledge-stats {
-  --stats-primary: #667eea;
-  --stats-text: #303133;
-  --stats-text-secondary: #606266;
-  --stats-text-muted: #909399;
-  --stats-border: #ebeef5;
-  padding: 4px;
+  --stats-primary: #1677ff;
+  --stats-primary-hover: #4096ff;
+  --stats-text: rgba(0, 0, 0, 0.88);
+  --stats-text-secondary: rgba(0, 0, 0, 0.65);
+  --stats-text-muted: rgba(0, 0, 0, 0.45);
+  --stats-border: #f0f0f0;
+  --stats-border-strong: #d9d9d9;
+  --stats-bg-header: #fafafa;
+  --stats-bg-fill: #f5f5f5;
+  padding: 0;
   color: var(--stats-text);
 }
 .stats-header {
@@ -796,7 +1073,7 @@ export default {
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
-  padding: 4px 4px 0;
+  padding: 0;
 }
 .stats-title {
   display: flex;
@@ -812,7 +1089,7 @@ export default {
   width: 40px;
   height: 40px;
   border-radius: 8px;
-  background: rgba(102, 126, 234, 0.1);
+  background: rgba(22, 119, 255, 0.08);
   color: var(--stats-primary);
   font-size: 20px;
 }
@@ -825,21 +1102,40 @@ export default {
 .stats-title p {
   margin: 4px 0 0;
   color: var(--stats-text-muted);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 20px;
 }
 .stats-refresh {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
   padding: 0 16px;
-  border-color: #dcdfe6;
+  border: 1px solid var(--stats-primary);
   border-radius: 6px;
-  color: var(--stats-text-secondary);
+  background: #fff;
+  color: var(--stats-primary);
+  font-size: 14px;
+  font-weight: 400;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+.stats-refresh >>> i {
+  margin-right: 4px;
+  font-size: 14px;
 }
 .stats-refresh:not(.is-disabled):hover {
+  border-color: var(--stats-primary-hover);
+  background: rgba(22, 119, 255, 0.04);
+  color: var(--stats-primary-hover);
+}
+.stats-refresh:not(.is-disabled):active {
   border-color: var(--stats-primary);
-  color: var(--stats-primary);
-  background: #fff;
+  background: rgba(22, 119, 255, 0.08);
+}
+.stats-refresh.is-loading {
+  opacity: 0.7;
+  cursor: progress;
 }
 .stats-body {
   min-height: 480px;
@@ -849,11 +1145,10 @@ export default {
   border: 1px solid var(--stats-border);
   border-radius: 8px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(31, 45, 77, 0.03);
 }
 .stats-tabs >>> .el-tabs__header {
   margin: 0;
-  background: #fafafa;
+  background: var(--stats-bg-header);
 }
 .stats-tabs >>> .el-tabs__nav-wrap {
   padding: 0 16px;
@@ -863,22 +1158,22 @@ export default {
   background: var(--stats-border);
 }
 .stats-tabs >>> .el-tabs__item {
-  height: 52px;
+  height: 48px;
   padding: 0 20px;
   color: var(--stats-text-secondary);
   font-size: 14px;
-  line-height: 52px;
+  line-height: 48px;
 }
 .stats-tabs >>> .el-tabs__item.is-active {
   color: var(--stats-primary);
-  font-weight: 600;
+  font-weight: 500;
 }
 .stats-tabs >>> .el-tabs__item:hover {
   color: var(--stats-primary);
 }
 .stats-tabs >>> .el-tabs__active-bar {
-  height: 3px;
-  border-radius: 2px 2px 0 0;
+  height: 2px;
+  border-radius: 0;
   background: var(--stats-primary);
 }
 .stats-tabs >>> .el-tabs__content {
@@ -892,32 +1187,41 @@ export default {
 }
 .today-metric {
   min-width: 0;
-  padding: 16px 20px;
+  padding: 20px;
   border: 1px solid var(--stats-border);
   border-radius: 8px;
-  background: #f8f9fc;
+  background: #fff;
+}
+.today-metric-clickable {
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.today-metric-clickable:hover {
+  border-color: var(--stats-primary);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03), 0 1px 6px -1px rgba(0, 0, 0, 0.02);
 }
 .today-metric-label {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--stats-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 22px;
 }
 .metric-dot {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  opacity: 0.85;
 }
 .today-metric-value {
   margin-top: 8px;
   color: var(--stats-text);
-  font-size: 28px;
+  font-size: 30px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 36px;
+  line-height: 38px;
 }
 .today-metric-value span {
   margin-left: 4px;
@@ -939,7 +1243,7 @@ export default {
   margin: 0;
   color: var(--stats-text);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 24px;
 }
 .chart-description {
@@ -958,17 +1262,17 @@ export default {
   padding: 0 10px;
   border: 1px solid var(--stats-border);
   border-radius: 4px;
-  background: #f5f7fa;
+  background: var(--stats-bg-fill);
   color: var(--stats-text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 26px;
 }
 .rank-badge {
-  border-color: rgba(102, 126, 234, 0.18);
-  background: rgba(102, 126, 234, 0.08);
+  border-color: rgba(22, 119, 255, 0.2);
+  background: rgba(22, 119, 255, 0.06);
   color: var(--stats-primary);
-  font-weight: 600;
+  font-weight: 500;
   letter-spacing: 0.5px;
 }
 .tab-controls {
@@ -981,7 +1285,7 @@ export default {
   padding: 16px;
   border: 1px solid var(--stats-border);
   border-radius: 6px;
-  background: #f8f9fb;
+  background: var(--stats-bg-header);
 }
 .tab-controls-end {
   justify-content: flex-end;
@@ -1001,7 +1305,7 @@ export default {
 .control-label {
   flex-shrink: 0;
   color: var(--stats-text-secondary);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 32px;
 }
 .tab-controls >>> .el-radio-button__inner {
@@ -1015,8 +1319,8 @@ export default {
 }
 .chart-content {
   min-width: 0;
-  padding: 16px 16px 8px;
-  border: 1px solid #f0f0f0;
+  padding: 16px;
+  border: 1px solid var(--stats-border);
   border-radius: 6px;
   background: #fff;
 }
@@ -1033,9 +1337,52 @@ export default {
 }
 .chart-today-gauge-item {
   height: 184px;
-  border: 1px solid #f0f0f0;
+  border: 1px solid var(--stats-border);
   border-radius: 6px;
-  background: #fafafa;
+  background: var(--stats-bg-header);
+}
+
+.heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.date-picker {
+  width: 160px;
+}
+.dialog-list {
+  max-height: 60vh;
+  padding: 4px;
+  overflow-y: auto;
+}
+.dialog-list::-webkit-scrollbar {
+  width: 6px;
+}
+.dialog-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.15);
+}
+.dialog-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dialog-card {
+  margin-bottom: 16px;
+}
+.dialog-card:last-child {
+  margin-bottom: 0;
+}
+.rose-chart {
+  width: 100%;
+  height: 420px;
+}
+.random-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--stats-border);
 }
 
 @media (max-width: 1024px) {
@@ -1080,10 +1427,10 @@ export default {
     padding: 0 4px;
   }
   .stats-tabs >>> .el-tabs__item {
-    height: 48px;
+    height: 44px;
     padding: 0 12px;
     font-size: 13px;
-    line-height: 48px;
+    line-height: 44px;
   }
   .stats-tabs >>> .el-tabs__content {
     padding: 16px 12px;
@@ -1094,7 +1441,7 @@ export default {
     margin-bottom: 16px;
   }
   .today-metric {
-    padding: 12px;
+    padding: 16px;
   }
   .today-metric-label {
     font-size: 12px;
@@ -1134,7 +1481,7 @@ export default {
   .tab-controls >>> .el-radio-button:first-child .el-radio-button__inner,
   .tab-controls >>> .el-radio-button:last-child .el-radio-button__inner {
     padding: 7px 10px;
-    border: 1px solid #dcdfe6;
+    border: 1px solid var(--stats-border-strong);
     border-radius: 4px;
     box-shadow: none;
     font-size: 12px;
@@ -1155,6 +1502,12 @@ export default {
   .chart-today-gauge-item {
     height: 160px;
   }
+  .knowledge-stats >>> .el-dialog__header {
+    padding: 16px 16px 12px;
+  }
+  .knowledge-stats >>> .el-dialog__body {
+    padding: 16px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -1169,6 +1522,36 @@ export default {
   }
   .chart-tab {
     height: 320px;
+  }
+}
+</style>
+
+<style>
+.stats-dialog {
+  border-radius: 8px;
+}
+.stats-dialog .el-dialog__header {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.stats-dialog .el-dialog__title {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(0, 0, 0, 0.88);
+}
+.stats-dialog .el-dialog__body {
+  padding: 20px 24px 24px;
+}
+.stats-dialog .el-empty {
+  padding: 40px 0;
+}
+
+@media (max-width: 768px) {
+  .stats-dialog .el-dialog__header {
+    padding: 16px 16px 12px;
+  }
+  .stats-dialog .el-dialog__body {
+    padding: 16px;
   }
 }
 </style>
