@@ -36,6 +36,15 @@ export function getKnowledgeById(id, type) {
   });
 }
 
+// 按标签取题目列表（含笔记），metric 为 count/favorite/note/mastered/duration
+export function getKnowledgeByTag(tag, metric) {
+  return request({
+    url: '/user/knowledge/byTag',
+    method: 'get',
+    params: { tag, metric }
+  });
+}
+
 // 上一题，currentId 为当前题 id；tag 为标签筛选；type 为类型筛选
 export function getPrevKnowledge(currentId, tag, type) {
   return request({
@@ -151,6 +160,15 @@ export function getKnowledgeDailyStatByDate(date) {
   return request({
     url: `/user/knowledge/stats/daily/${date}`,
     method: 'get'
+  });
+}
+
+// 学习统计页首屏聚合：近七天 + 标签 + TOP10 + 指定日 + 前一日
+export function getKnowledgeStatsOverview(date) {
+  return request({
+    url: '/user/knowledge/stats/overview',
+    method: 'get',
+    params: { date }
   });
 }
 

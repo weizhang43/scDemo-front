@@ -171,15 +171,14 @@
       </div>
 
       <div v-if="noteInputVisible" class="note-input">
-        <el-input
-          v-model="noteContent"
-          type="textarea"
-          :rows="3"
-          placeholder="请输入笔记内容"
-          maxlength="1000"
-          show-word-limit
-        />
-        <el-button type="primary" size="small" :loading="noteSaving" @click="handleSaveNote">保存笔记</el-button>
+        <div class="note-editor-wrap">
+          <Toolbar :editor="noteAddEditor" :defaultConfig="noteToolbarConfig" mode="default" class="note-editor-toolbar" />
+          <Editor v-model="noteContent" :defaultConfig="noteAddEditorConfig" mode="default" class="note-editor" @onCreated="onNoteAddEditorCreated" />
+        </div>
+        <div class="note-input-actions">
+          <el-button size="small" @click="closeNoteInput">取消</el-button>
+          <el-button type="primary" size="small" :loading="noteSaving" @click="handleSaveNote">保存笔记</el-button>
+        </div>
       </div>
 
       <div v-if="notes.length" class="note-list">
@@ -202,14 +201,17 @@
           >
             <div class="note-item" :class="{ 'is-important': note.important === 1 }">
               <div v-if="editingNoteId === note.id" class="note-editing">
-                <el-input v-model="editingNoteContent" type="textarea" :rows="3" maxlength="1000" show-word-limit />
+                <div class="note-editor-wrap">
+                  <Toolbar :editor="noteEditEditor" :defaultConfig="noteToolbarConfig" mode="default" class="note-editor-toolbar" />
+                  <Editor v-model="editingNoteContent" :defaultConfig="noteEditEditorConfig" mode="default" class="note-editor" @onCreated="onNoteEditEditorCreated" />
+                </div>
                 <div class="note-edit-actions">
                   <el-button size="mini" @click="cancelEditNote">取消</el-button>
                   <el-button type="primary" size="mini" :loading="noteSaving" @click="saveEditNote(note)">保存</el-button>
                 </div>
               </div>
               <template v-else>
-                <div class="note-content">{{ note.content }}</div>
+                <div class="note-content" v-html="note.content"></div>
                 <div class="note-actions table-actions">
                   <el-button size="mini" type="warning" plain :icon="note.important === 1 ? 'el-icon-star-on' : 'el-icon-star-off'" @click="toggleNoteImportant(note)">{{ note.important === 1 ? '取消重点' : '标为重点' }}</el-button>
                   <el-button size="mini" type="default" plain icon="el-icon-edit" class="action-edit" @click="startEditNote(note)">编辑</el-button>
@@ -249,7 +251,11 @@
 </template>
 
 <script>
+import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
+import '@wangeditor/editor/dist/css/style.css';
+import request from '../../utils/request';
 import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDuration, favoriteKnowledge, ignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
+import { getToken } from '../../utils/auth';
 
 function plainText(html) {
   if (!html) return '';
@@ -263,8 +269,39 @@ function toHtml(text) {
   return `<p>${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '</p><p>')}</p>`;
 }
 
+const NOTE_TOOLBAR_CONFIG = { excludeKeys: ['group-video', 'fullScreen'] };
+
+function noteEditorConfig(vm) {
+  return {
+    placeholder: '请输入笔记内容，可插入图片、设置颜色…',
+    MENU_CONF: {
+      uploadImage: {
+        maxFileSize: 10 * 1024 * 1024,
+        async customUpload(file, insertFn) {
+          const form = new FormData();
+          form.append('file', file);
+          try {
+            const res = await request({
+              url: '/user/image/upload',
+              method: 'post',
+              data: form,
+              headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            if (res && res.daoResult) {
+              insertFn(res.daoResult, file.name, res.daoResult);
+            }
+          } catch (e) {
+            vm.$message.error('图片上传失败');
+          }
+        }
+      }
+    }
+  };
+}
+
 export default {
   name: 'KnowledgeQuick',
+  components: { Editor, Toolbar },
   props: {
     mobile: {
       type: Boolean,
@@ -319,6 +356,11 @@ export default {
       notesCollapsed: true,
       noteInputVisible: false,
       noteContent: '',
+      noteToolbarConfig: NOTE_TOOLBAR_CONFIG,
+      noteAddEditorConfig: noteEditorConfig(this),
+      noteEditEditorConfig: noteEditorConfig(this),
+      noteAddEditor: null,
+      noteEditEditor: null,
       editingNoteId: null,
       editingNoteContent: '',
       noteSaving: false,
@@ -339,7 +381,9 @@ export default {
       aiEventSource: null,
       positionEditing: false,
       positionInputValue: '',
-      viewStartTime: 0
+      viewResumeTime: 0,
+      viewAccumSeconds: 0,
+      viewHeartbeatTimer: null
     };
   },
   computed: {
@@ -367,13 +411,24 @@ export default {
     this.restore();
     this.fetchTagStats();
     window.addEventListener('keydown', this.handleShortcut);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    window.addEventListener('beforeunload', this.handleBeforeUnload);
+    window.addEventListener('pagehide', this.handleBeforeUnload);
   },
   beforeDestroy() {
     window.removeEventListener('keydown', this.handleShortcut);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    window.removeEventListener('beforeunload', this.handleBeforeUnload);
+    window.removeEventListener('pagehide', this.handleBeforeUnload);
     if (this.pageTurnTimer) {
       clearTimeout(this.pageTurnTimer);
     }
+    if (this.viewHeartbeatTimer) {
+      clearInterval(this.viewHeartbeatTimer);
+      this.viewHeartbeatTimer = null;
+    }
     this.closeAiStream();
+    this.destroyNoteEditors();
     this.flushViewDuration();
   },
   methods: {
@@ -564,6 +619,7 @@ export default {
       this.noteContent = '';
       this.editingNoteId = null;
       this.editingNoteContent = '';
+      this.destroyNoteEditors();
       this.closeAiStream();
       this.aiAnswer = '';
       this.aiQuestion = '';
@@ -574,20 +630,78 @@ export default {
         if (type !== 'ignored' && type !== 'all') {
           this.recordView();
         }
-        this.viewStartTime = Date.now();
+        this.startViewTimer();
       } else {
-        this.viewStartTime = 0;
+        this.stopViewTimer();
       }
     },
-    flushViewDuration() {
-      if (!this.current || !this.viewStartTime) return;
-      const seconds = Math.round((Date.now() - this.viewStartTime) / 1000);
-      const id = this.current.id;
-      this.viewStartTime = 0;
-      // 太短的浏览视为无效，避免污染统计
+    startViewTimer() {
+      this.viewAccumSeconds = 0;
+      this.viewResumeTime = document.hidden ? 0 : Date.now();
+      if (this.viewHeartbeatTimer) clearInterval(this.viewHeartbeatTimer);
+      // 每 60 秒把已累计的时间上报一次，长时间停留也不丢数据
+      this.viewHeartbeatTimer = setInterval(() => this.flushViewDuration(false), 60 * 1000);
+    },
+    stopViewTimer() {
+      this.viewResumeTime = 0;
+      if (this.viewHeartbeatTimer) {
+        clearInterval(this.viewHeartbeatTimer);
+        this.viewHeartbeatTimer = null;
+      }
+    },
+    /** 把当前可见时段的时长累加到 viewAccumSeconds，并暂停计时 */
+    accumulateViewTime() {
+      if (!this.viewResumeTime) return;
+      this.viewAccumSeconds += Math.round((Date.now() - this.viewResumeTime) / 1000);
+      this.viewResumeTime = 0;
+    },
+    /**
+     * 上报学习时长。
+     * @param {boolean} reset true=切题/销毁时结算并清零；false=心跳，上报后继续累计
+     * @param {boolean} beacon 页面卸载时用 sendBeacon 兜底
+     */
+    flushViewDuration(reset = true, beacon = false) {
+      if (!this.current) return;
+      this.accumulateViewTime();
+      const seconds = this.viewAccumSeconds;
+      if (reset) {
+        this.viewAccumSeconds = 0;
+      } else if (seconds < 1) {
+        return;
+      }
       if (seconds < 2) return;
-      // 防止后台标签页停留过久污染数据：最长 30 分钟由后端再兜底
+      const id = this.current.id;
+      if (beacon && navigator.sendBeacon) {
+        try {
+          const token = getToken();
+          const body = JSON.stringify({ duration: seconds });
+          const blob = new Blob([body], { type: 'application/json' });
+          const url = `/user/knowledge/viewDuration/${id}`;
+          if (token) {
+            // sendBeacon 不能带自定义 header，改用 fetch keepalive
+            fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body, keepalive: true }).catch(() => {});
+          } else {
+            navigator.sendBeacon(url, blob);
+          }
+          return;
+        } catch (e) { /* ignore */ }
+      }
       reportViewDuration(id, seconds).catch(() => {});
+    },
+    handleVisibilityChange() {
+      if (!this.current) return;
+      if (document.hidden) {
+        // 切到后台/锁屏：结算并暂停，避免把离开的时间算进去
+        this.accumulateViewTime();
+        this.flushViewDuration(true);
+      } else if (!this.viewResumeTime) {
+        this.viewResumeTime = Date.now();
+      }
+    },
+    handleBeforeUnload() {
+      if (this.current && this.viewAccumSeconds + (this.viewResumeTime ? (Date.now() - this.viewResumeTime) / 1000 : 0) >= 2) {
+        this.flushViewDuration(true, true);
+      }
     },
     recordView() {
       if (!this.current) return;
@@ -691,17 +805,34 @@ export default {
           });
       }, 280);
     },
+    onNoteAddEditorCreated(editor) {
+      this.noteAddEditor = Object.seal(editor);
+    },
+    onNoteEditEditorCreated(editor) {
+      this.noteEditEditor = Object.seal(editor);
+    },
+    destroyNoteEditors() {
+      if (this.noteAddEditor) { this.noteAddEditor.destroy(); this.noteAddEditor = null; }
+      if (this.noteEditEditor) { this.noteEditEditor.destroy(); this.noteEditEditor = null; }
+    },
+    closeNoteInput() {
+      this.noteInputVisible = false;
+      this.noteContent = '';
+      this.$nextTick(() => {
+        if (this.noteAddEditor) { this.noteAddEditor.destroy(); this.noteAddEditor = null; }
+      });
+    },
     handleSaveNote() {
-      if (!this.noteContent.trim()) {
+      const content = (this.noteContent || '').trim();
+      if (!plainText(content)) {
         this.$message.warning('请输入笔记内容');
         return;
       }
       this.noteSaving = true;
-      addKnowledgeNote(this.current.id, this.noteContent.trim())
+      addKnowledgeNote(this.current.id, content)
         .then(() => {
           this.$message.success('笔记已保存');
-          this.noteContent = '';
-          this.noteInputVisible = false;
+          this.closeNoteInput();
           this.fetchNotes();
         })
         .finally(() => { this.noteSaving = false; });
@@ -790,20 +921,26 @@ export default {
         .finally(() => { this.loading = false; });
     },
     startEditNote(note) {
+      this.cancelEditNote();
       this.editingNoteId = note.id;
-      this.editingNoteContent = note.content;
+      // 旧的纯文本笔记转成 HTML 以便编辑器回填
+      this.editingNoteContent = /<[a-z][\s\S]*>/i.test(note.content || '') ? note.content : toHtml(note.content);
     },
     cancelEditNote() {
       this.editingNoteId = null;
       this.editingNoteContent = '';
+      this.$nextTick(() => {
+        if (this.noteEditEditor) { this.noteEditEditor.destroy(); this.noteEditEditor = null; }
+      });
     },
     saveEditNote(note) {
-      if (!this.editingNoteContent.trim()) {
+      const content = (this.editingNoteContent || '').trim();
+      if (!plainText(content)) {
         this.$message.warning('请输入笔记内容');
         return;
       }
       this.noteSaving = true;
-      updateKnowledgeNote(note.id, { content: this.editingNoteContent.trim() })
+      updateKnowledgeNote(note.id, { content })
         .then(() => {
           this.$message.success('笔记已更新');
           this.cancelEditNote();
@@ -1066,7 +1203,7 @@ export default {
 .action-group-primary { flex: none; width: 100%; }
 .action-group-nav { justify-content: flex-end; margin-left: 0; padding-top: 12px; border-top: 1px solid #f0f2f5; }
 .actions .el-button { min-width: 90px; }
-.note-input { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.note-input { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .ai-panel {
   margin-top: 16px;
   padding: 14px 16px;
@@ -1150,7 +1287,24 @@ export default {
 }
 .note-item:hover { border-color: var(--color-primary, #409eff); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); }
 .note-item.is-important { border-color: #e6a23c; background: #fffaf0; }
-.note-content { margin-bottom: 8px; }
+.note-content { margin-bottom: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
+.note-content >>> img { max-width: 100%; }
+.note-content >>> p { margin: 0 0 6px; }
+.note-content >>> p:last-child { margin-bottom: 0; }
+.note-content >>> pre { padding: 10px 12px; border-radius: 6px; background: #f5f7fa; overflow-x: auto; }
+.note-content >>> code { padding: 2px 5px; border-radius: 3px; background: #f0f2f5; color: #c0392b; font-size: 13px; }
+.note-content >>> pre code { padding: 0; background: transparent; color: inherit; }
+.note-content >>> blockquote { margin: 6px 0; padding: 6px 12px; border-left: 3px solid #667eea; background: #f7f8fc; color: #606266; }
+.note-content >>> ul, .note-content >>> ol { padding-left: 22px; margin: 4px 0; }
+.note-editor-wrap { position: relative; z-index: 6; width: 100%; border: 1px solid #dcdfe6; border-radius: 8px; background: #fff; white-space: normal; text-align: left; }
+.note-editor-toolbar { border-bottom: 1px solid #e4e7ed; border-radius: 8px 8px 0 0; }
+.note-editor-toolbar >>> .w-e-bar { flex-wrap: wrap; }
+.note-editor-toolbar >>> .w-e-bar-item { position: relative; z-index: 7; }
+.note-editor-toolbar >>> .w-e-drop-panel { z-index: 2200 !important; }
+.note-editor-toolbar >>> .w-e-select-list { z-index: 2200 !important; }
+.note-editor-toolbar >>> .w-e-modal { z-index: 2300 !important; }
+.note-editor { height: 220px; overflow-y: hidden; }
+.note-input-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .note-editing { display: flex; flex-direction: column; gap: 8px; }
 .note-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }

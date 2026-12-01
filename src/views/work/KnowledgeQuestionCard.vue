@@ -13,7 +13,7 @@
         <el-tab-pane label="笔记" name="notes">
           <div v-if="item.notes && item.notes.length" class="kq-notes">
             <div v-for="n in item.notes" :key="n.id" class="kq-note-item">
-              <div class="kq-note-content">{{ n.content }}</div>
+              <div class="kq-note-content" v-html="n.content"></div>
               <div class="kq-note-time">{{ n.createTime }}</div>
             </div>
           </div>
@@ -182,6 +182,14 @@ export default {
   white-space: pre-wrap;
   word-break: break-word;
 }
+.kq-note-content >>> img { max-width: 100%; }
+.kq-note-content >>> p { margin: 0 0 6px; }
+.kq-note-content >>> p:last-child { margin-bottom: 0; }
+.kq-note-content >>> pre { padding: 10px 12px; border-radius: 6px; background: #f0f2f5; overflow-x: auto; white-space: pre; }
+.kq-note-content >>> code { padding: 2px 5px; border-radius: 3px; background: #f0f2f5; color: #c0392b; font-size: 13px; }
+.kq-note-content >>> pre code { padding: 0; background: transparent; color: inherit; }
+.kq-note-content >>> blockquote { margin: 6px 0; padding: 6px 12px; border-left: 3px solid #667eea; background: #f7f8fc; color: #606266; }
+.kq-note-content >>> ul, .kq-note-content >>> ol { padding-left: 22px; margin: 4px 0; }
 .kq-note-time {
   margin-top: 8px;
   color: rgba(0, 0, 0, 0.45);

@@ -25,7 +25,7 @@
     </div>
     <div class="page-body">
       <el-card>
-        <KnowledgeStats v-if="showStats" :mobile="mobile" />
+        <KnowledgeStats v-if="showStats" :mobile="mobile" @go-learn="showStats = false" />
         <KnowledgeQuick v-else :mobile="mobile" />
       </el-card>
     </div>
