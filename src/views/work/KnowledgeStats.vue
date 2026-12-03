@@ -304,7 +304,10 @@
         <template v-if="currentRandom">
           <div class="random-progress">
             <div class="random-progress-info">
-              <span class="random-progress-text">第 {{ randomIndex + 1 }} 题 / 共 {{ randomList.length }} 题</span>
+              <div class="random-progress-main">
+                <span class="random-progress-text">第 {{ randomIndex + 1 }} 题 / 共 {{ randomList.length }} 题</span>
+                <span class="random-progress-timer"><i class="el-icon-timer" /> 本次用时 {{ formatElapsedTime(randomViewDisplaySeconds) }}</span>
+              </div>
               <span class="random-progress-tip">可使用 ← → 方向键切换</span>
             </div>
             <el-progress :percentage="randomProgress" :show-text="false" :stroke-width="6" color="#667eea" />
@@ -360,7 +363,7 @@
 </template>
 
 <script>
-import { getKnowledgeStatsOverview, getKnowledgeDailyStatByDate, getKnowledgeDailyQuestions, getKnowledgeDailyDurationByQuestion, getKnowledgeDailyRandomPractice, getKnowledgeByTag, getKnowledgeById, ignoreKnowledge } from '../../api/knowledge';
+import { getKnowledgeStatsOverview, getKnowledgeDailyStatByDate, getKnowledgeDailyQuestions, getKnowledgeDailyDurationByQuestion, getKnowledgeDailyRandomPractice, getKnowledgeByTag, getKnowledgeById, ignoreKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload } from '../../api/knowledge';
 import echarts, { CHART_COLORS } from '../statistics/echarts';
 import KnowledgeQuestionCard from './KnowledgeQuestionCard.vue';
 
@@ -470,7 +473,14 @@ export default {
       questionLoading: false,
       questionItem: null,
       questionRank: null,
-      masteringId: null
+      masteringId: null,
+      randomViewQuestionId: null,
+      randomViewResumeTime: 0,
+      randomViewAccumSeconds: 0,
+      randomViewTotalSeconds: 0,
+      randomViewDisplaySeconds: 0,
+      randomViewHeartbeatTimer: null,
+      randomViewDisplayTimer: null
     };
   },
   computed: {
@@ -515,16 +525,33 @@ export default {
     todayChartType() { this.saveChartTypes(); },
     dailyChartType() { this.saveChartTypes(); },
     tagChartType() { this.saveChartTypes(); },
-    topChartType() { this.saveChartTypes(); }
+    topChartType() { this.saveChartTypes(); },
+    randomDialogVisible(visible) {
+      if (visible) {
+        if (!this.randomLoading && this.currentRandom) this.startRandomViewTimer();
+      } else {
+        this.closeRandomViewTimer(true);
+      }
+    }
   },
   mounted() {
     this.selectedDate = this.todayDate;
     this.initCharts();
     this.fetchAll();
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('online', this.retryPendingViewDurations);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    window.addEventListener('beforeunload', this.handleBeforeUnload);
+    window.addEventListener('pagehide', this.handleBeforeUnload);
   },
   beforeDestroy() {
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('online', this.retryPendingViewDurations);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    window.removeEventListener('beforeunload', this.handleBeforeUnload);
+    window.removeEventListener('pagehide', this.handleBeforeUnload);
+    this.flushRandomViewDuration();
+    this.stopRandomViewTimer();
     ['dailyChart', 'tagChart', 'topChart', 'todayChart'].forEach(k => {
       if (this[k]) { this[k].dispose(); this[k] = null; }
     });
@@ -575,44 +602,50 @@ export default {
     },
     fetchAll() {
       this.loading = true;
-      getKnowledgeStatsOverview(this.selectedDate || this.todayDate).then(res => {
-        const d = res.daoResult || {};
-        this.dailyData = d.daily || [];
-        this.tagData = d.tag || [];
-        const top = d.top || {};
-        this.topData = {
-          noteTop: top.noteTop || [],
-          durationTop: top.durationTop || [],
-          viewTop: top.viewTop || []
-        };
-        this.singleDayData = d.day || null;
-        this.prevDayData = d.prevDay || null;
-      }).catch(() => {
-        this.singleDayData = null;
-        this.prevDayData = null;
-      }).finally(() => {
-        this.loading = false;
-        this.$nextTick(() => {
-          this.renderTodayChart();
-          this.renderDailyChart();
-          this.renderTagChart();
-          this.renderTopChart();
+      const date = this.selectedDate || this.todayDate;
+      // 等刷题组件销毁时的最后一次上报完成，再查询统计，避免读到旧值
+      flushPendingViewDurationReports().finally(() => {
+        getKnowledgeStatsOverview(date).then(res => {
+          const d = res.daoResult || {};
+          this.dailyData = d.daily || [];
+          this.tagData = d.tag || [];
+          const top = d.top || {};
+          this.topData = {
+            noteTop: top.noteTop || [],
+            durationTop: top.durationTop || [],
+            viewTop: top.viewTop || []
+          };
+          this.singleDayData = d.day || null;
+          this.prevDayData = d.prevDay || null;
+        }).catch(() => {
+          this.singleDayData = null;
+          this.prevDayData = null;
+        }).finally(() => {
+          this.loading = false;
+          this.$nextTick(() => {
+            this.renderTodayChart();
+            this.renderDailyChart();
+            this.renderTagChart();
+            this.renderTopChart();
+          });
         });
       });
     },
     fetchSingleDay() {
       if (!this.selectedDate) return;
       const date = this.selectedDate;
-      getKnowledgeDailyStatByDate(date).then(res => {
-        if (date !== this.selectedDate) return;
-        this.singleDayData = res.daoResult || null;
-        this.$nextTick(() => { this.renderTodayChart(); });
-        this.fetchPrevDay(date);
-      }).catch(() => {
-        if (date !== this.selectedDate) return;
-        this.singleDayData = null;
-        this.prevDayData = null;
-        this.$nextTick(() => { this.renderTodayChart(); });
+      flushPendingViewDurationReports().finally(() => {
+        getKnowledgeDailyStatByDate(date).then(res => {
+          if (date !== this.selectedDate) return;
+          this.singleDayData = res.daoResult || null;
+          this.$nextTick(() => { this.renderTodayChart(); });
+          this.fetchPrevDay(date);
+        }).catch(() => {
+          if (date !== this.selectedDate) return;
+          this.singleDayData = null;
+          this.prevDayData = null;
+          this.$nextTick(() => { this.renderTodayChart(); });
+        });
       });
     },
     fetchPrevDay(date) {
@@ -632,6 +665,7 @@ export default {
       this.masteredDialogVisible = false;
       this.favoriteDialogVisible = false;
       this.noteDialogVisible = false;
+      if (this.randomDialogVisible) this.closeRandomViewTimer(false);
       this.randomDialogVisible = false;
       this.fetchSingleDay();
     },
@@ -660,11 +694,101 @@ export default {
       const body = item.key === 'duration' ? this.formatDuration(abs) : this.formatNumber(abs);
       return `${sign}${body}`;
     },
+    startRandomViewTimer() {
+      this.stopRandomViewTimer();
+      const item = this.currentRandom;
+      if (!this.randomDialogVisible || !item) return;
+      this.randomViewQuestionId = item.id;
+      this.randomViewAccumSeconds = 0;
+      this.randomViewTotalSeconds = 0;
+      this.randomViewDisplaySeconds = 0;
+      this.randomViewResumeTime = document.hidden ? 0 : Date.now();
+      this.randomViewHeartbeatTimer = setInterval(() => this.flushRandomViewDuration(false), 60 * 1000);
+      this.startRandomViewDisplayTimer();
+    },
+    startRandomViewDisplayTimer() {
+      if (this.randomViewDisplayTimer) clearInterval(this.randomViewDisplayTimer);
+      this.refreshRandomViewDisplay();
+      this.randomViewDisplayTimer = setInterval(() => this.refreshRandomViewDisplay(), 1000);
+    },
+    refreshRandomViewDisplay() {
+      const running = this.randomViewResumeTime
+        ? Math.max(0, Date.now() - this.randomViewResumeTime) / 1000
+        : 0;
+      this.randomViewDisplaySeconds = Math.floor(this.randomViewTotalSeconds + running);
+    },
+    stopRandomViewTimer() {
+      this.randomViewQuestionId = null;
+      this.randomViewResumeTime = 0;
+      this.randomViewAccumSeconds = 0;
+      this.randomViewTotalSeconds = 0;
+      this.randomViewDisplaySeconds = 0;
+      if (this.randomViewHeartbeatTimer) {
+        clearInterval(this.randomViewHeartbeatTimer);
+        this.randomViewHeartbeatTimer = null;
+      }
+      if (this.randomViewDisplayTimer) {
+        clearInterval(this.randomViewDisplayTimer);
+        this.randomViewDisplayTimer = null;
+      }
+    },
+    closeRandomViewTimer(refreshStats = false) {
+      const shouldRefresh = refreshStats && !!this.randomViewQuestionId;
+      this.flushRandomViewDuration();
+      this.stopRandomViewTimer();
+      if (shouldRefresh) this.fetchAll();
+    },
+    accumulateRandomViewTime() {
+      if (!this.randomViewResumeTime) return;
+      const elapsed = Math.max(0, Date.now() - this.randomViewResumeTime) / 1000;
+      this.randomViewAccumSeconds += elapsed;
+      this.randomViewTotalSeconds += elapsed;
+      this.randomViewResumeTime = 0;
+      this.refreshRandomViewDisplay();
+    },
+    formatElapsedTime(seconds) {
+      const total = Math.max(0, Math.floor(Number(seconds) || 0));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const secs = total % 60;
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(secs).padStart(2, '0');
+      return hours ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+    },
+    flushRandomViewDuration(reset = true, beacon = false) {
+      const id = this.randomViewQuestionId;
+      if (!id) return Promise.resolve(false);
+      this.accumulateRandomViewTime();
+      const seconds = Math.floor(this.randomViewAccumSeconds);
+      if (reset) this.randomViewAccumSeconds = 0;
+      else if (seconds >= 2) this.randomViewAccumSeconds = Math.max(0, this.randomViewAccumSeconds - seconds);
+      if (!reset && !document.hidden) this.randomViewResumeTime = Date.now();
+      if (seconds < 2) return Promise.resolve(false);
+      if (beacon) return Promise.resolve(sendViewDurationOnUnload(id, seconds));
+      return reportViewDurationReliable(id, seconds);
+    },
+    handleVisibilityChange() {
+      if (!this.randomViewQuestionId) return;
+      if (document.hidden) this.flushRandomViewDuration(true);
+      else if (!this.randomViewResumeTime) this.randomViewResumeTime = Date.now();
+    },
+    handleBeforeUnload() {
+      if (this.randomViewQuestionId) this.flushRandomViewDuration(true, true);
+    },
+    retryPendingViewDurations() {
+      flushPendingViewDurationReports();
+    },
+    changeRandomQuestion(index) {
+      if (index === this.randomIndex || index < 0 || index >= this.randomList.length) return;
+      this.flushRandomViewDuration();
+      this.randomIndex = index;
+      this.startRandomViewTimer();
+    },
     randomPrev() {
-      if (this.randomIndex > 0) this.randomIndex--;
+      this.changeRandomQuestion(this.randomIndex - 1);
     },
     randomNext() {
-      if (this.randomIndex < this.randomList.length - 1) this.randomIndex++;
+      this.changeRandomQuestion(this.randomIndex + 1);
     },
     openMetricDialog(key) {
       if (!this.selectedDate) return;
@@ -780,8 +904,10 @@ export default {
       this.masteringId = item.id;
       ignoreKnowledge(item.id).then(() => {
         this.$message.success('已标记为掌握');
+        this.flushRandomViewDuration();
         this.randomList = this.randomList.filter(q => q.id !== item.id);
         if (this.randomIndex >= this.randomList.length) this.randomIndex = Math.max(0, this.randomList.length - 1);
+        this.startRandomViewTimer();
         this.fetchSingleDay();
       }).catch(() => {
         this.$message.error('标记失败');
@@ -815,10 +941,13 @@ export default {
       this.fetchRandomList();
     },
     fetchRandomList() {
+      this.flushRandomViewDuration();
+      this.stopRandomViewTimer();
       this.randomLoading = true;
       getKnowledgeDailyRandomPractice(this.selectedDate).then(res => {
         this.randomList = res.dataList || [];
         this.randomIndex = 0;
+        this.startRandomViewTimer();
       }).catch(() => {
         this.randomList = [];
         this.randomIndex = 0;
@@ -1978,6 +2107,23 @@ export default {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+}
+.random-progress-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.random-progress-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--stats-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .random-progress-text {
   color: var(--stats-text);

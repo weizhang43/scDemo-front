@@ -1,4 +1,48 @@
 import request from '../utils/request';
+import { getToken, getUser } from '../utils/auth';
+
+const VIEW_DURATION_QUEUE_PREFIX = 'knowledge-view-duration-queue:';
+let viewDurationFlushPromise = null;
+let viewDurationFlushKey = '';
+
+function viewDurationQueueKey() {
+  const user = getUser() || {};
+  return `${VIEW_DURATION_QUEUE_PREFIX}${user.uId || 'anonymous'}`;
+}
+
+function readViewDurationQueue(key) {
+  try {
+    const queue = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(queue) ? queue.filter(item => item && item.id && Number(item.duration) > 0) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeViewDurationQueue(key, queue) {
+  try {
+    if (queue.length) localStorage.setItem(key, JSON.stringify(queue));
+    else localStorage.removeItem(key);
+  } catch (e) { /* 本地存储不可用时仍保留本次在线上报 */ }
+}
+
+function enqueueViewDuration(id, duration) {
+  const seconds = Math.floor(Number(duration));
+  if (!id || !Number.isFinite(seconds) || seconds <= 0) return;
+  const key = viewDurationQueueKey();
+  const queue = readViewDurationQueue(key);
+  const existing = queue.find(item => String(item.id) === String(id));
+  if (existing) existing.duration = Number(existing.duration) + seconds;
+  else queue.push({ id, duration: seconds });
+  writeViewDurationQueue(key, queue);
+}
+
+function removeReportedDuration(key, id, duration) {
+  const queue = readViewDurationQueue(key);
+  const existing = queue.find(item => String(item.id) === String(id));
+  if (existing) existing.duration = Number(existing.duration) - duration;
+  writeViewDurationQueue(key, queue.filter(item => Number(item.duration) > 0));
+}
 
 // 新增知识点
 export function addKnowledge(data) {
@@ -85,8 +129,83 @@ export function reportViewDuration(id, duration) {
   return request({
     url: `/user/knowledge/viewDuration/${id}`,
     method: 'post',
-    params: { duration }
+    params: { duration },
+    skipGlobalError: true
   });
+}
+
+// 串行补报，避免心跳、切题和统计刷新并发时重复上报同一条本地记录
+export function flushPendingViewDurationReports() {
+  const key = viewDurationQueueKey();
+  if (viewDurationFlushPromise) {
+    if (viewDurationFlushKey === key) return viewDurationFlushPromise;
+    return viewDurationFlushPromise.then(() => flushPendingViewDurationReports());
+  }
+  viewDurationFlushKey = key;
+  viewDurationFlushPromise = (async () => {
+    let next = readViewDurationQueue(key)[0];
+    while (next) {
+      const seconds = Math.floor(Number(next.duration));
+      try {
+        await reportViewDuration(next.id, seconds);
+      } catch (e) {
+        return false;
+      }
+      removeReportedDuration(key, next.id, seconds);
+      next = readViewDurationQueue(key)[0];
+    }
+    return true;
+  })().finally(() => {
+    viewDurationFlushPromise = null;
+    viewDurationFlushKey = '';
+  });
+  return viewDurationFlushPromise;
+}
+
+// 先持久化再上报；失败记录会保留，在心跳、网络恢复或下次进入页面时重试
+export function reportViewDurationReliable(id, duration) {
+  const seconds = Math.floor(Number(duration));
+  if (!id || !Number.isFinite(seconds) || seconds < 2) return Promise.resolve(false);
+  enqueueViewDuration(id, seconds);
+  return flushPendingViewDurationReports();
+}
+
+// 页面卸载时与普通接口保持一致，duration 统一放在 query 中
+export function sendViewDurationOnUnload(id, duration) {
+  const seconds = Math.floor(Number(duration));
+  if (!id || !Number.isFinite(seconds) || seconds < 2) return false;
+  const url = `/user/knowledge/viewDuration/${id}?duration=${encodeURIComponent(seconds)}`;
+  const token = getToken();
+  if (token && typeof window.fetch === 'function') {
+    try {
+      window.fetch(url, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token },
+        credentials: 'include',
+        keepalive: true
+      }).then(response => {
+        if (!response.ok) enqueueViewDuration(id, seconds);
+      }).catch(() => enqueueViewDuration(id, seconds));
+      return true;
+    } catch (e) { /* 继续尝试 sendBeacon */ }
+  }
+  if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
+    try {
+      if (navigator.sendBeacon(url)) return true;
+    } catch (e) { /* 继续尝试 fetch */ }
+  }
+  if (typeof window.fetch === 'function') {
+    try {
+      window.fetch(url, { method: 'POST', credentials: 'include', keepalive: true })
+        .then(response => {
+          if (!response.ok) enqueueViewDuration(id, seconds);
+        })
+        .catch(() => enqueueViewDuration(id, seconds));
+      return true;
+    } catch (e) { /* 存入本地队列 */ }
+  }
+  enqueueViewDuration(id, seconds);
+  return false;
 }
 
 // 切换收藏

@@ -60,6 +60,7 @@
             <el-button v-if="mobile" type="warning" plain size="mini" class="question-ignore action-delete" icon="el-icon-circle-check" circle @click="handleIgnore" title="标记为已掌握" />
           </div>
           <div class="question-meta">
+            <span class="meta-item timer-meta"><i class="el-icon-timer" /> 本次用时 <strong>{{ formatElapsedTime(viewDisplaySeconds) }}</strong></span>
             <span class="meta-item"><i class="el-icon-view" /> 已查看 {{ current.viewCount || 0 }} 次</span>
             <span v-if="!mobile && current.lastViewTime" class="meta-item"><i class="el-icon-time" /> 最后查看 {{ current.lastViewTime }}</span>
             <span v-if="!mobile" class="meta-item"><i class="el-icon-plus" /> 添加于 {{ current.addTime }}</span>
@@ -254,8 +255,7 @@
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
 import '@wangeditor/editor/dist/css/style.css';
 import request from '../../utils/request';
-import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDuration, favoriteKnowledge, ignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
-import { getToken } from '../../utils/auth';
+import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload, favoriteKnowledge, ignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
 
 function plainText(html) {
   if (!html) return '';
@@ -383,7 +383,10 @@ export default {
       positionInputValue: '',
       viewResumeTime: 0,
       viewAccumSeconds: 0,
-      viewHeartbeatTimer: null
+      viewTotalSeconds: 0,
+      viewDisplaySeconds: 0,
+      viewHeartbeatTimer: null,
+      viewDisplayTimer: null
     };
   },
   computed: {
@@ -410,13 +413,16 @@ export default {
   created() {
     this.restore();
     this.fetchTagStats();
+    this.retryPendingViewDurations();
     window.addEventListener('keydown', this.handleShortcut);
+    window.addEventListener('online', this.retryPendingViewDurations);
     document.addEventListener('visibilitychange', this.handleVisibilityChange);
     window.addEventListener('beforeunload', this.handleBeforeUnload);
     window.addEventListener('pagehide', this.handleBeforeUnload);
   },
   beforeDestroy() {
     window.removeEventListener('keydown', this.handleShortcut);
+    window.removeEventListener('online', this.retryPendingViewDurations);
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     window.removeEventListener('beforeunload', this.handleBeforeUnload);
     window.removeEventListener('pagehide', this.handleBeforeUnload);
@@ -426,6 +432,10 @@ export default {
     if (this.viewHeartbeatTimer) {
       clearInterval(this.viewHeartbeatTimer);
       this.viewHeartbeatTimer = null;
+    }
+    if (this.viewDisplayTimer) {
+      clearInterval(this.viewDisplayTimer);
+      this.viewDisplayTimer = null;
     }
     this.closeAiStream();
     this.destroyNoteEditors();
@@ -637,10 +647,24 @@ export default {
     },
     startViewTimer() {
       this.viewAccumSeconds = 0;
+      this.viewTotalSeconds = 0;
+      this.viewDisplaySeconds = 0;
       this.viewResumeTime = document.hidden ? 0 : Date.now();
       if (this.viewHeartbeatTimer) clearInterval(this.viewHeartbeatTimer);
-      // 每 60 秒把已累计的时间上报一次，长时间停留也不丢数据
+      // 每次只上报新增秒数；失败记录进入本地队列，后续心跳会继续补报
       this.viewHeartbeatTimer = setInterval(() => this.flushViewDuration(false), 60 * 1000);
+      this.startViewDisplayTimer();
+    },
+    startViewDisplayTimer() {
+      if (this.viewDisplayTimer) clearInterval(this.viewDisplayTimer);
+      this.refreshViewDisplay();
+      this.viewDisplayTimer = setInterval(() => this.refreshViewDisplay(), 1000);
+    },
+    refreshViewDisplay() {
+      const running = this.viewResumeTime
+        ? Math.max(0, Date.now() - this.viewResumeTime) / 1000
+        : 0;
+      this.viewDisplaySeconds = Math.floor(this.viewTotalSeconds + running);
     },
     stopViewTimer() {
       this.viewResumeTime = 0;
@@ -648,60 +672,60 @@ export default {
         clearInterval(this.viewHeartbeatTimer);
         this.viewHeartbeatTimer = null;
       }
+      if (this.viewDisplayTimer) {
+        clearInterval(this.viewDisplayTimer);
+        this.viewDisplayTimer = null;
+      }
+    },
+    retryPendingViewDurations() {
+      flushPendingViewDurationReports();
     },
     /** 把当前可见时段的时长累加到 viewAccumSeconds，并暂停计时 */
     accumulateViewTime() {
       if (!this.viewResumeTime) return;
-      this.viewAccumSeconds += Math.round((Date.now() - this.viewResumeTime) / 1000);
+      const elapsed = Math.max(0, Date.now() - this.viewResumeTime) / 1000;
+      this.viewAccumSeconds += elapsed;
+      this.viewTotalSeconds += elapsed;
       this.viewResumeTime = 0;
+      this.refreshViewDisplay();
+    },
+    formatElapsedTime(seconds) {
+      const total = Math.max(0, Math.floor(Number(seconds) || 0));
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const secs = total % 60;
+      const mm = String(minutes).padStart(2, '0');
+      const ss = String(secs).padStart(2, '0');
+      return hours ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
     },
     /**
      * 上报学习时长。
-     * @param {boolean} reset true=切题/销毁时结算并清零；false=心跳，上报后继续累计
-     * @param {boolean} beacon 页面卸载时用 sendBeacon 兜底
+     * @param {boolean} reset true=切题/销毁时结算并清零；false=心跳，保留不足 1 秒的零头并继续累计
+     * @param {boolean} beacon 页面卸载时使用 keepalive/sendBeacon
      */
     flushViewDuration(reset = true, beacon = false) {
-      if (!this.current) return;
+      if (!this.current) return Promise.resolve(false);
       this.accumulateViewTime();
-      const seconds = this.viewAccumSeconds;
-      if (reset) {
-        this.viewAccumSeconds = 0;
-      } else if (seconds < 1) {
-        return;
-      }
-      if (seconds < 2) return;
+      const seconds = Math.floor(this.viewAccumSeconds);
       const id = this.current.id;
-      if (beacon && navigator.sendBeacon) {
-        try {
-          const token = getToken();
-          const body = JSON.stringify({ duration: seconds });
-          const blob = new Blob([body], { type: 'application/json' });
-          const url = `/user/knowledge/viewDuration/${id}`;
-          if (token) {
-            // sendBeacon 不能带自定义 header，改用 fetch keepalive
-            fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body, keepalive: true }).catch(() => {});
-          } else {
-            navigator.sendBeacon(url, blob);
-          }
-          return;
-        } catch (e) { /* ignore */ }
-      }
-      reportViewDuration(id, seconds).catch(() => {});
+      if (reset) this.viewAccumSeconds = 0;
+      else if (seconds >= 2) this.viewAccumSeconds = Math.max(0, this.viewAccumSeconds - seconds);
+      if (!reset && !document.hidden) this.viewResumeTime = Date.now();
+      if (seconds < 2) return Promise.resolve(false);
+      if (beacon) return Promise.resolve(sendViewDurationOnUnload(id, seconds));
+      return reportViewDurationReliable(id, seconds);
     },
     handleVisibilityChange() {
       if (!this.current) return;
       if (document.hidden) {
         // 切到后台/锁屏：结算并暂停，避免把离开的时间算进去
-        this.accumulateViewTime();
         this.flushViewDuration(true);
       } else if (!this.viewResumeTime) {
         this.viewResumeTime = Date.now();
       }
     },
     handleBeforeUnload() {
-      if (this.current && this.viewAccumSeconds + (this.viewResumeTime ? (Date.now() - this.viewResumeTime) / 1000 : 0) >= 2) {
-        this.flushViewDuration(true, true);
-      }
+      if (this.current) this.flushViewDuration(true, true);
     },
     recordView() {
       if (!this.current) return;
@@ -1087,6 +1111,8 @@ export default {
 }
 .question-meta { display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: #a8b0c0; font-size: 12px; font-weight: 400; letter-spacing: 0; }
 .question-meta .meta-item i { margin-right: 3px; }
+.question-meta .timer-meta { white-space: nowrap; }
+.question-meta .timer-meta strong { margin-left: 2px; font-variant-numeric: tabular-nums; font-weight: inherit; }
 .position-bar {
   position: relative;
   display: flex;
