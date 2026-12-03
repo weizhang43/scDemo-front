@@ -81,6 +81,12 @@ const routes = [
     meta: { public: true }
   },
   {
+    path: '/sport-checkin',
+    name: 'SportCheckin',
+    component: () => import('../views/sport/SportCheckin.vue'),
+    meta: { public: true, title: '运动打卡' }
+  },
+  {
     path: '/',
     component: () => import('../layout/Layout.vue'),
     children: [
