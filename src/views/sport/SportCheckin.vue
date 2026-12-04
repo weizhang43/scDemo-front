@@ -100,7 +100,7 @@
               </div>
             </div>
             <div class="calendar-legend">
-              <span><i></i> 绿点表示已打卡，点击查看详情</span>
+              <span><i></i> 绿色标记表示已打卡，点击查看详情</span>
               <span class="legend-tip" v-if="retroDays > 0">可补最近 {{ retroDays }} 天</span>
             </div>
             <div v-if="isCurrentMonth && statsLoaded && !todayChecked" class="calendar-banner" :class="{ 'is-empty': !hasMonthRecords }">
@@ -134,15 +134,17 @@
               <template slot="dateCell" slot-scope="{ data }">
                 <div
                   class="calendar-cell"
-                  :class="{ 'is-checked': isChecked(data.day) }"
+                  :class="{ 'is-checked': isChecked(data.day), 'is-today': isToday(data.day) }"
                   :role="isChecked(data.day) ? 'button' : null"
                   :tabindex="isChecked(data.day) ? 0 : null"
                   :aria-label="ariaLabelForDay(data.day)"
                   @click="handleDayClick(data.day)"
                   @keydown.enter="handleDayClick(data.day)"
                 >
-                  <div class="day-num">{{ Number(data.day.split('-')[2]) }}</div>
-                  <span v-if="isChecked(data.day)" class="check-dot" aria-hidden="true"></span>
+                  <div class="day-num">
+                    {{ Number(data.day.split('-')[2]) }}
+                    <span v-if="isChecked(data.day)" class="check-dot" aria-hidden="true"></span>
+                  </div>
                 </div>
               </template>
             </el-calendar>
@@ -532,6 +534,9 @@ export default {
     isChecked(day) {
       return this.checkedDays.indexOf(day) > -1;
     },
+    isToday(day) {
+      return day === this.formatDate(new Date());
+    },
     recordOf(day) {
       return this.records.find(r => r.checkinDate === day) || null;
     },
@@ -789,9 +794,10 @@ export default {
   --sport-header-deep: #276749;
   --sport-on-dark: #ffffff;
   --sport-danger: #c74848;
-  --sport-shadow: 0 1px 2px rgba(23, 63, 53, 0.03), 0 2px 8px rgba(23, 63, 53, 0.03);
-  --sport-shadow-hover: 0 4px 12px rgba(23, 63, 53, 0.07);
-  --sport-radius: 8px;
+  --sport-shadow: 0 1px 2px rgba(23, 63, 53, 0.04), 0 6px 20px rgba(23, 63, 53, 0.04);
+  --sport-shadow-hover: 0 8px 24px rgba(23, 63, 53, 0.1);
+  --sport-radius: 12px;
+  --sport-gradient: linear-gradient(135deg, #38a169 0%, #2f855a 55%, #276749 100%);
   --font-display: 'Bahnschrift', 'DIN Alternate', 'Avenir Next', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   min-height: 100vh;
@@ -846,9 +852,10 @@ export default {
   flex-shrink: 0;
   place-items: center;
   color: var(--sport-on-dark);
-  background: var(--sport-accent);
-  border-radius: 8px;
+  background: var(--sport-gradient);
+  border-radius: 12px;
   font-size: 20px;
+  box-shadow: 0 4px 10px rgba(47, 133, 90, 0.25);
 }
 
 .brand-eyebrow,
@@ -915,12 +922,7 @@ export default {
   display: flex;
   flex-direction: column;
   min-height: 136px;
-  transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
-}
-
-.stats-row .el-col:first-child .stat-card {
-  border-color: #d6e8dc;
-  background: var(--sport-soft);
+  transition: border-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
 }
 
 ::v-deep .stat-card .el-card__body {
@@ -953,20 +955,10 @@ export default {
   font-size: 16px;
 }
 
-.stats-row .el-col:first-child .stat-top > i {
-  color: var(--sport-accent-strong);
-  background: rgba(47, 133, 90, 0.1);
-}
-
 .stat-label {
   color: var(--sport-muted);
   font-size: 13px;
   font-weight: 500;
-}
-
-.stats-row .el-col:first-child .stat-label,
-.stats-row .el-col:first-child .stat-caption {
-  color: rgba(23, 63, 53, 0.72);
 }
 
 .stat-value {
@@ -1011,7 +1003,7 @@ export default {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--sport-accent);
+  background: linear-gradient(90deg, #68d391, #2f855a);
   transition: width 300ms ease-out;
 }
 
@@ -1078,11 +1070,12 @@ export default {
   min-height: 40px;
   padding: 0 20px;
   color: var(--sport-on-dark);
-  border-color: var(--sport-accent);
-  border-radius: 6px;
-  background: var(--sport-accent);
+  border-color: transparent;
+  border-radius: 8px;
+  background: var(--sport-gradient);
   font-weight: 600;
-  transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
+  box-shadow: 0 4px 12px rgba(47, 133, 90, 0.22);
+  transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
 }
 
 .sport-checkin .checkin-button.el-button:hover,
@@ -1090,9 +1083,10 @@ export default {
 .sport-checkin .dialog-submit.el-button:hover,
 .sport-checkin .dialog-submit.el-button:focus {
   color: var(--sport-on-dark);
-  border-color: var(--sport-accent-strong);
+  border-color: transparent;
   background: var(--sport-accent-strong);
-  box-shadow: 0 2px 6px rgba(47, 133, 90, 0.16);
+  box-shadow: 0 6px 16px rgba(47, 133, 90, 0.3);
+  transform: translateY(-1px);
 }
 
 /* 今日已完成：按钮切换为墨绿实底 + 勾选图标 */
@@ -1211,15 +1205,18 @@ export default {
 }
 
 .day-num {
+  position: relative;
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  box-sizing: border-box;
   place-items: center;
-  border-radius: 6px;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
   color: var(--sport-text);
   font-family: var(--font-display);
   font-size: 14px;
-  transition: color 160ms ease-out, background-color 160ms ease-out;
+  transition: color 160ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
 }
 
 .calendar-cell.is-checked {
@@ -1227,16 +1224,42 @@ export default {
 }
 
 .calendar-cell.is-checked .day-num {
-  color: var(--sport-ink);
+  color: #ffffff;
+  border-color: transparent;
+  background: var(--sport-gradient);
+  font-weight: 600;
+  box-shadow: 0 3px 8px rgba(47, 133, 90, 0.3);
+}
+
+.calendar-cell.is-today:not(.is-checked) .day-num {
+  color: var(--sport-accent-strong);
+  border-color: var(--sport-accent);
   font-weight: 600;
 }
 
+.calendar-cell.is-today.is-checked .day-num {
+  box-shadow: 0 0 0 3px rgba(47, 133, 90, 0.16), 0 3px 8px rgba(47, 133, 90, 0.3);
+}
+
 .check-dot {
-  width: 6px;
-  height: 6px;
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  width: 15px;
+  height: 15px;
+  place-items: center;
   border-radius: 50%;
-  background: var(--sport-accent);
-  box-shadow: 0 0 0 3px rgba(47, 133, 90, 0.12);
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(23, 63, 53, 0.22);
+}
+
+.check-dot::before {
+  content: '✓';
+  color: var(--sport-accent-strong);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .calendar-actions {
@@ -1315,14 +1338,19 @@ export default {
 }
 
 .milestone-chip.is-hit {
-  color: var(--sport-accent-strong);
-  background: var(--sport-soft);
-  border-color: #cbe5d6;
+  color: #8a5a12;
+  background: linear-gradient(135deg, #fff7e0, #fdeec8);
+  border-color: #f0dfae;
   font-weight: 500;
+  box-shadow: 0 2px 6px rgba(183, 121, 31, 0.08);
 }
 
 .milestone-chip > i {
   font-size: 12px;
+}
+
+.milestone-chip.is-hit > i {
+  color: #c08a1e;
 }
 
 /* 图表卡片 */
@@ -1336,14 +1364,31 @@ export default {
 
 .chart-block {
   position: relative;
+  box-sizing: border-box;
   min-width: 0;
+  padding: 16px 16px 12px;
+  background: #fafcfb;
+  border: 1px solid var(--sport-border);
+  border-radius: 10px;
 }
 
 .chart-title {
-  margin: 0 0 6px;
-  color: var(--sport-muted);
-  font-size: 12px;
-  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--sport-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.chart-title::before {
+  content: '';
+  flex-shrink: 0;
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--sport-gradient);
 }
 
 .chart-canvas {
@@ -1353,7 +1398,7 @@ export default {
 
 .chart-empty {
   position: absolute;
-  top: 40px;
+  top: 48px;
   left: 0;
   display: flex;
   width: 100%;
@@ -1458,7 +1503,7 @@ export default {
 
 ::v-deep .sport-dialog {
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 12px;
   box-shadow: 0 12px 32px rgba(23, 63, 53, 0.14);
 }
 
@@ -1503,6 +1548,7 @@ export default {
   .stat-card:hover {
     border-color: #cfded5;
     box-shadow: var(--sport-shadow-hover);
+    transform: translateY(-2px);
   }
 }
 
@@ -1554,7 +1600,7 @@ export default {
   ::v-deep .calendar-card .el-calendar-table .el-calendar-day { height: 58px; padding: 3px; }
   ::v-deep .calendar-card .el-calendar-table thead th { padding: 8px 0; }
   .calendar-cell { gap: 2px; }
-  .day-num { width: 30px; height: 30px; border-radius: 6px; }
+  .day-num { width: 30px; height: 30px; border-radius: 50%; }
 
   ::v-deep .sport-dialog {
     display: flex;
@@ -1563,7 +1609,7 @@ export default {
     max-height: calc(100dvh - 32px);
     margin: 16px auto !important;
     flex-direction: column;
-    border-radius: 8px;
+    border-radius: 12px;
   }
   ::v-deep .sport-dialog .el-dialog__header { padding: 20px 20px 14px; }
   ::v-deep .sport-dialog .el-dialog__body { overflow-y: auto; padding: 20px; }
