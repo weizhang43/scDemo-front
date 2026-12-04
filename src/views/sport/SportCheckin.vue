@@ -1,8 +1,6 @@
 <template>
   <div class="sport-checkin work-page">
     <header class="page-header">
-      <div class="header-track" aria-hidden="true"></div>
-      <div class="header-word" aria-hidden="true">MOVE</div>
       <div class="header-inner">
         <div class="header-main">
           <div class="header-title">
@@ -12,6 +10,7 @@
               <h1>运动打卡</h1>
             </div>
           </div>
+          <p class="header-subtitle">记录每一次运动，让坚持看得见</p>
         </div>
       </div>
     </header>
@@ -21,142 +20,197 @@
       <el-row :gutter="18" class="stats-row">
         <el-col :xs="12" :sm="12" :md="6">
           <el-card shadow="never" class="stat-card">
-            <div class="stat-top"><span class="stat-label">连续打卡</span><i class="el-icon-lightning" /></div>
-            <div class="stat-value">{{ stats.streakDays }}<span class="stat-unit">天</span></div>
-            <p class="stat-caption">每一份坚持都算数</p>
+            <el-skeleton :loading="!statsLoaded" animated :rows="2">
+              <template>
+                <div class="stat-top"><span class="stat-label">连续打卡</span><i class="el-icon-lightning" /></div>
+                <div class="stat-value">{{ stats.streakDays }}<span class="stat-unit">天</span></div>
+                <p class="stat-caption">每一份坚持都算数</p>
+              </template>
+            </el-skeleton>
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6">
           <el-card shadow="never" class="stat-card">
-            <div class="stat-top"><span class="stat-label">本周打卡</span><i class="el-icon-date" /></div>
-            <div class="stat-value">{{ stats.weekDays }}<span class="stat-unit">天</span></div>
-            <div class="stat-progress"><span :style="{ width: weekPercent + '%' }" /></div>
-            <p class="stat-caption">周目标 {{ weekGoalDays }} 天 · 已完成 {{ weekPercent }}%</p>
+            <el-skeleton :loading="!statsLoaded" animated :rows="2">
+              <template>
+                <div class="stat-top"><span class="stat-label">本周打卡</span><i class="el-icon-date" /></div>
+                <div class="stat-value">{{ stats.weekDays }}<span class="stat-unit">天</span></div>
+                <div class="stat-progress"><span :style="{ width: weekPercent + '%' }" /></div>
+                <p class="stat-caption">周目标 {{ weekGoalDays }} 天 · 已完成 {{ weekPercent }}%</p>
+              </template>
+            </el-skeleton>
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6">
           <el-card shadow="never" class="stat-card">
-            <div class="stat-top"><span class="stat-label">本月打卡</span><i class="el-icon-data-analysis" /></div>
-            <div class="stat-value">{{ stats.monthDays }}<span class="stat-unit">天</span></div>
-            <div class="stat-progress"><span :style="{ width: monthPercent + '%' }" /></div>
-            <p class="stat-caption">月目标 {{ monthGoalDays }} 天 · 已完成 {{ monthPercent }}%</p>
+            <el-skeleton :loading="!statsLoaded" animated :rows="2">
+              <template>
+                <div class="stat-top"><span class="stat-label">{{ isCurrentMonth ? '本月打卡' : currentMonthLabel + '打卡' }}</span><i class="el-icon-data-analysis" /></div>
+                <div class="stat-value">{{ stats.monthDays }}<span class="stat-unit">天</span></div>
+                <div class="stat-progress"><span :style="{ width: monthPercent + '%' }" /></div>
+                <p class="stat-caption">月目标 {{ monthGoalDays }} 天 · 已完成 {{ monthPercent }}%</p>
+              </template>
+            </el-skeleton>
           </el-card>
         </el-col>
         <el-col :xs="12" :sm="12" :md="6">
           <el-card shadow="never" class="stat-card">
-            <div class="stat-top"><span class="stat-label">累计时长</span><i class="el-icon-time" /></div>
-            <div class="stat-value">{{ stats.totalDuration }}<span class="stat-unit">分钟</span></div>
-            <p class="stat-caption">时间见证每一点改变</p>
+            <el-skeleton :loading="!statsLoaded" animated :rows="2">
+              <template>
+                <div class="stat-top"><span class="stat-label">{{ isCurrentMonth ? '累计时长' : currentMonthLabel + '时长' }}</span><i class="el-icon-time" /></div>
+                <div class="stat-value">{{ stats.totalDuration }}<span class="stat-unit">分钟</span></div>
+                <p class="stat-caption">时间见证每一点改变</p>
+              </template>
+            </el-skeleton>
           </el-card>
         </el-col>
       </el-row>
 
+      <!-- 成就徽章：仅显示已达成项 -->
+      <div v-if="milestones.length" class="milestone-strip">
+        <span
+          v-for="m in milestones"
+          :key="m.key"
+          class="milestone-chip is-hit"
+        >
+          <i class="el-icon-medal" />
+          {{ m.label }}
+        </span>
+      </div>
+
       <el-row :gutter="20" class="main-row">
         <!-- 日历 -->
-        <el-col :xs="24" :md="14">
+        <el-col :span="24">
           <el-card shadow="never" class="panel-card calendar-card">
             <div slot="header" class="card-header">
               <div class="card-title-wrap">
                 <span class="card-icon"><i class="el-icon-date" /></span>
                 <div><span class="section-kicker">CALENDAR</span><h3>打卡日历</h3></div>
               </div>
-              <el-button
-                class="checkin-button"
-                :type="todayChecked ? 'success' : 'primary'"
-                :icon="todayChecked ? 'el-icon-check' : 'el-icon-plus'"
-                @click="openAdd"
-              >
-                {{ todayChecked ? '今日已完成' : '立即打卡' }}
-              </el-button>
+              <div class="calendar-actions">
+                <el-button class="ghost-btn" icon="el-icon-setting" circle size="small" aria-label="目标设置" @click="openSetting" />
+                <el-button
+                  class="checkin-button"
+                  :type="todayChecked ? 'success' : 'primary'"
+                  :icon="todayChecked ? 'el-icon-check' : 'el-icon-plus'"
+                  @click="openAdd"
+                >
+                  {{ todayChecked ? '补卡' : '立即打卡' }}
+                </el-button>
+              </div>
             </div>
-            <div class="calendar-legend"><span><i></i> 已完成运动打卡</span><small>点击日期可切换月份</small></div>
-            <el-calendar v-model="calendarDate">
+            <div class="calendar-legend">
+              <span><i></i> 绿点表示已打卡，点击查看详情</span>
+              <span class="legend-tip" v-if="retroDays > 0">可补最近 {{ retroDays }} 天</span>
+            </div>
+            <div v-if="isCurrentMonth && statsLoaded && !todayChecked" class="calendar-banner" :class="{ 'is-empty': !hasMonthRecords }">
+              <i :class="hasMonthRecords ? 'el-icon-bell' : 'el-icon-magic-stick'" />
+              <span v-if="!hasMonthRecords">本月还没有打卡记录，点击「立即打卡」开始第一次运动</span>
+              <span v-else-if="stats.streakDays > 0">今天还没打卡，连续 {{ stats.streakDays }} 天的记录别断在今天</span>
+              <span v-else>打卡已断签{{ retroDays > 0 ? '，补卡窗口内仍可续上连续记录' : '' }}</span>
+            </div>
+            <el-calendar v-model="calendarDate" v-loading="!statsLoaded">
+              <template slot="header" slot-scope="{ date }">
+                <div class="calendar-toolbar">
+                  <el-button
+                    class="month-nav"
+                    icon="el-icon-arrow-left"
+                    circle
+                    size="small"
+                    aria-label="上个月"
+                    @click="changeMonth(-1)"
+                  />
+                  <span class="calendar-month">{{ formatMonthTitle(date) }}</span>
+                  <el-button
+                    class="month-nav"
+                    icon="el-icon-arrow-right"
+                    circle
+                    size="small"
+                    aria-label="下个月"
+                    @click="changeMonth(1)"
+                  />
+                </div>
+              </template>
               <template slot="dateCell" slot-scope="{ data }">
-                <div class="calendar-cell" :class="{ 'is-checked': isChecked(data.day) }">
+                <div
+                  class="calendar-cell"
+                  :class="{ 'is-checked': isChecked(data.day) }"
+                  :role="isChecked(data.day) ? 'button' : null"
+                  :tabindex="isChecked(data.day) ? 0 : null"
+                  :aria-label="ariaLabelForDay(data.day)"
+                  @click="handleDayClick(data.day)"
+                  @keydown.enter="handleDayClick(data.day)"
+                >
                   <div class="day-num">{{ Number(data.day.split('-')[2]) }}</div>
-                  <i v-if="isChecked(data.day)" class="check-icon" :class="dayIcon(data.day)" />
+                  <span v-if="isChecked(data.day)" class="check-dot" aria-hidden="true"></span>
                 </div>
               </template>
             </el-calendar>
           </el-card>
         </el-col>
 
-        <!-- 打卡记录 -->
-        <el-col :xs="24" :md="10">
-          <el-card shadow="never" class="panel-card records-card">
-            <div slot="header" class="card-header records-header">
+        <!-- 图表 -->
+        <el-col :span="24">
+          <el-card shadow="never" class="panel-card chart-card" v-loading="!statsLoaded">
+            <div slot="header" class="card-header">
               <div class="card-title-wrap">
-                <span class="card-icon"><i class="el-icon-document" /></span>
-                <div><span class="section-kicker">ACTIVITIES</span><h3>打卡记录</h3></div>
+                <span class="card-icon"><i class="el-icon-pie-chart" /></span>
+                <div><span class="section-kicker">CHARTS</span><h3>{{ isCurrentMonth ? '本月' : currentMonthLabel }}运动数据</h3></div>
               </div>
-              <el-date-picker
-                v-model="dateRange"
-                class="date-filter"
-                popper-class="sport-date-range-popper"
-                type="daterange"
-                size="small"
-                value-format="yyyy-MM-dd"
-                range-separator="至"
-                start-placeholder="开始日期"
-                end-placeholder="结束日期"
-                unlink-panels
-                @change="loadList"
-              />
             </div>
-            <el-table
-              v-loading="listLoading"
-              class="desktop-record-table"
-              :data="tableData"
-              stripe
-              size="small"
-              style="width: 100%;"
-              empty-text="暂无打卡记录"
-              max-height="560"
-            >
-              <el-table-column prop="checkinDate" label="日期" width="100" />
-              <el-table-column label="类型" width="110">
-                <template slot-scope="scope">
-                  <span class="type-cell"><i :class="typeIcon(scope.row.sportTypeCode)" />{{ typeName(scope.row.sportTypeCode) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column prop="sportDuration" label="时长" width="70">
-                <template slot-scope="scope">
-                  <span v-if="scope.row.sportDuration != null">{{ scope.row.sportDuration }}′</span>
-                  <span v-else>-</span>
-                </template>
-              </el-table-column>
-            </el-table>
-
-            <!-- 手机端使用卡片列表，避免表格横向滚动 -->
-            <div v-loading="listLoading" class="mobile-record-list">
-              <article v-for="row in tableData" :key="row.id" class="record-item">
-                <div class="record-main">
-                  <div class="record-heading">
-                    <div class="record-title">
-                      <span class="record-type-icon"><i :class="typeIcon(row.sportTypeCode)" /></span>
-                      <div>
-                        <time :datetime="row.checkinDate">{{ row.checkinDate }}</time>
-                        <h4>{{ typeName(row.sportTypeCode) }}</h4>
-                      </div>
-                    </div>
-                    <span v-if="row.sportDuration != null" class="duration-badge"><i class="el-icon-time" /> {{ row.sportDuration }} 分钟</span>
-                  </div>
+            <el-row :gutter="20" class="chart-row">
+              <el-col :xs="24" :md="10">
+                <div class="chart-block">
+                  <p class="chart-title">运动类型分布</p>
+                  <div ref="pieChart" class="chart-canvas" />
+                  <div v-if="!hasMonthRecords" class="chart-empty"><i class="el-icon-pie-chart" /><span>暂无数据</span></div>
                 </div>
-              </article>
-              <div v-if="!tableData.length" class="mobile-empty">
-                <i class="el-icon-document" />
-                <strong>暂无打卡记录</strong>
-                <span>完成一次运动，来留下今天的足迹吧</span>
-              </div>
-            </div>
+              </el-col>
+              <el-col :xs="24" :md="14">
+                <div class="chart-block">
+                  <p class="chart-title">每日时长趋势</p>
+                  <div ref="trendChart" class="chart-canvas" />
+                  <div v-if="!hasMonthRecords" class="chart-empty"><i class="el-icon-data-line" /><span>暂无数据</span></div>
+                </div>
+              </el-col>
+            </el-row>
           </el-card>
         </el-col>
       </el-row>
     </main>
 
-    <!-- 打卡弹窗 -->
+    <!-- 打卡详情弹窗 -->
     <el-dialog
-      title="立即打卡"
+      :title="detail.date + ' 打卡详情'"
+      :visible.sync="detailVisible"
+      width="400px"
+      custom-class="sport-dialog"
+    >
+      <div v-if="detail.record" class="detail-body">
+        <div class="detail-icon" :style="{ backgroundColor: typeColor(detail.record.sportTypeCode) }">{{ typeIcon(detail.record.sportTypeCode) }}</div>
+        <h3 class="detail-type">{{ typeName(detail.record.sportTypeCode) }}</h3>
+        <p class="detail-date">{{ detail.date }}</p>
+        <div class="detail-meta">
+          <div class="meta-item">
+            <span>运动时长</span>
+            <strong>{{ detail.record.sportDuration != null ? detail.record.sportDuration + ' 分钟' : '-' }}</strong>
+          </div>
+          <div class="meta-item">
+            <span>打卡时间</span>
+            <strong>{{ detail.record.submitTime || '-' }}</strong>
+          </div>
+        </div>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button type="danger" plain icon="el-icon-delete" @click="handleDelete">删除</el-button>
+        <el-button type="primary" icon="el-icon-edit" @click="openEdit">编辑</el-button>
+      </div>
+    </el-dialog>
+
+    <!-- 打卡/补卡弹窗 -->
+    <el-dialog
+      :title="dialogTitle"
       :visible.sync="dialogVisible"
       width="480px"
       custom-class="sport-dialog"
@@ -184,13 +238,37 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="时长（分）">
-          <el-input-number v-model="form.sportDuration" :min="0" :max="1440" style="width: 100%;" />
+        <el-form-item label="时长（分）" prop="sportDuration">
+          <el-input-number v-model="form.sportDuration" :min="1" :max="1440" style="width: 100%;" />
         </el-form-item>
       </el-form>
       <div slot="footer" class="dialog-footer">
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button class="dialog-submit" type="primary" :loading="submitting" @click="handleSubmit">提交打卡</el-button>
+        <el-button class="dialog-submit" type="primary" :loading="submitting" @click="handleSubmit">{{ form.id ? '保存' : '提交打卡' }}</el-button>
+      </div>
+    </el-dialog>
+
+    <!-- 目标设置弹窗 -->
+    <el-dialog
+      title="自定义目标"
+      :visible.sync="settingVisible"
+      width="420px"
+      custom-class="sport-dialog"
+      :close-on-click-modal="false"
+    >
+      <el-form ref="settingForm" :model="settingForm" label-width="90px" size="small">
+        <el-form-item label="周目标">
+          <el-input-number v-model="settingForm.weekGoalDays" :min="1" :max="7" style="width: 100%;" />
+          <span class="setting-hint">范围 1-7 天</span>
+        </el-form-item>
+        <el-form-item label="月目标">
+          <el-input-number v-model="settingForm.monthGoalDays" :min="1" :max="31" style="width: 100%;" />
+          <span class="setting-hint">范围 1-31 天</span>
+        </el-form-item>
+      </el-form>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="settingVisible = false">取消</el-button>
+        <el-button type="primary" :loading="settingSaving" @click="handleSaveSetting">保存</el-button>
       </div>
     </el-dialog>
   </div>
@@ -199,127 +277,263 @@
 <script>
 import {
   addCheckin,
+  updateCheckin,
+  deleteCheckin,
   listCheckin,
   getCalendar,
   getStats,
-  getSportTypes
+  getSportTypes,
+  getSetting,
+  saveSetting
 } from '../../api/sportCheckin';
+import echarts from '../statistics/echarts';
 
 const SPORT_ICONS = {
-  run: 'el-icon-position',
-  walk: 'el-icon-guide',
-  cycle: 'el-icon-bicycle',
-  strength: 'el-icon-basketball',
-  'jump-rope': 'el-icon-connection',
-  yoga: 'el-icon-sunny',
-  swim: 'el-icon-hot-water',
-  badminton: 'el-icon-football',
-  other: 'el-icon-more'
+  run: '🏃',
+  walk: '🚶',
+  cycle: '🚴',
+  strength: '🏋️',
+  'jump-rope': '➰',
+  yoga: '🧘',
+  swim: '🏊',
+  badminton: '🏸',
+  other: '🏆'
 };
 
-const WEEK_GOAL_DAYS = 5;
-const MONTH_GOAL_DAYS = 15;
+/* 每种运动的专属色：图表、图标徽章与详情弹窗共用 */
+const SPORT_COLORS = {
+  run: '#fff4e6',
+  walk: '#ebfbee',
+  cycle: '#e7f5ff',
+  strength: '#fff0f0',
+  'jump-rope': '#fff9db',
+  yoga: '#f8f0fc',
+  swim: '#e3fafc',
+  badminton: '#f3f0ff',
+  other: '#f1f3f5'
+};
+
+/* 图表配色：与页面深林绿主题一致，避免使用紫色 CHART_COLORS */
+const CHART_GREENS = ['#2f855a', '#38a169', '#48bb78', '#68d391', '#9ae6b4', '#2c7a7b', '#234e52'];
+
+const TYPES_CACHE_KEY = 'sc_sport_types';
+const TYPES_CACHE_TTL = 24 * 60 * 60 * 1000;
+const DEFAULT_WEEK_GOAL = 5;
+const DEFAULT_MONTH_GOAL = 20;
 
 export default {
   name: 'SportCheckin',
   data() {
     const today = new Date();
     return {
-      weekGoalDays: WEEK_GOAL_DAYS,
-      monthGoalDays: MONTH_GOAL_DAYS,
-      stats: { streakDays: 0, weekDays: 0, monthDays: 0, totalDuration: 0 },
+      weekGoalDays: DEFAULT_WEEK_GOAL,
+      monthGoalDays: DEFAULT_MONTH_GOAL,
+      retroDays: 0,
+      stats: { streakDays: 0, weekDays: 0, monthDays: 0, totalDuration: 0, totalCount: 0 },
+      statsLoaded: false,
       calendarDate: today,
       checkedDays: [],
       todayChecked: false,
-      tableData: [],
-      listLoading: false,
-      dateRange: null,
+      records: [],
+      monthRequest: 0,
+      detailVisible: false,
+      detail: { date: '', record: null },
       dialogVisible: false,
       submitting: false,
+      settingVisible: false,
+      settingSaving: false,
+      settingForm: { weekGoalDays: DEFAULT_WEEK_GOAL, monthGoalDays: DEFAULT_MONTH_GOAL },
       sportTypes: [],
       form: {
+        id: null,
         checkinDate: '',
         sportTypeCode: '',
         sportDuration: null
       },
       rules: {
         checkinDate: [{ required: true, message: '请选择打卡日期', trigger: 'change' }],
-        sportTypeCode: [{ required: true, message: '请选择运动类型', trigger: 'change' }]
-      },
-      pickerOptions: {
-        disabledDate(time) {
-          const now = new Date();
-          const pad = n => String(n).padStart(2, '0');
-          const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-          const timeStr = `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
-          return timeStr !== todayStr;
-        }
+        sportTypeCode: [{ required: true, message: '请选择运动类型', trigger: 'change' }],
+        sportDuration: [{
+          validator: (rule, value, callback) => {
+            if (value == null || value <= 0) callback(new Error('运动时长必须大于 0 分钟'));
+            else callback();
+          },
+          trigger: 'change'
+        }]
       }
     };
   },
   watch: {
-    calendarDate(val) {
-      this.loadCalendar();
-    }
+    calendarDate(newVal, oldVal) {
+      if (oldVal && this.formatMonth(newVal) === this.formatMonth(oldVal)) return;
+      this.loadMonth();
+    },
+    records() { this.$nextTick(() => this.renderCharts()); },
+    sportTypes() { this.$nextTick(() => this.renderCharts()); }
   },
   computed: {
+    isCurrentMonth() {
+      return this.formatMonth(this.calendarDate) === this.formatMonth(new Date());
+    },
+    currentMonthLabel() {
+      return `${this.calendarDate.getMonth() + 1} 月`;
+    },
     weekPercent() {
-      return Math.min(100, Math.round(this.stats.weekDays / WEEK_GOAL_DAYS * 100));
+      return Math.min(100, Math.round(this.stats.weekDays / Math.max(1, this.weekGoalDays) * 100));
     },
     monthPercent() {
-      return Math.min(100, Math.round(this.stats.monthDays / MONTH_GOAL_DAYS * 100));
+      return Math.min(100, Math.round(this.stats.monthDays / Math.max(1, this.monthGoalDays) * 100));
+    },
+    hasMonthRecords() {
+      return this.records.length > 0;
+    },
+    milestones() {
+      const s = this.stats;
+      return [
+        { key: 'streak3', label: '连续 3 天', hit: s.streakDays >= 3 },
+        { key: 'streak7', label: '连续 7 天', hit: s.streakDays >= 7 },
+        { key: 'streak14', label: '连续 14 天', hit: s.streakDays >= 14 },
+        { key: 'streak30', label: '连续 30 天', hit: s.streakDays >= 30 },
+        { key: 'total10', label: '累计 10 次', hit: s.totalCount >= 10 },
+        { key: 'total30', label: '累计 30 次', hit: s.totalCount >= 30 },
+        { key: 'total100', label: '累计 100 次', hit: s.totalCount >= 100 },
+        { key: 'monthHit', label: '本月目标达成', hit: s.monthDays >= this.monthGoalDays }
+      ].filter(m => m.hit);
+    },
+    pickerOptions() {
+      const retro = this.retroDays || 0;
+      const pad = n => String(n).padStart(2, '0');
+      const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const now = new Date();
+      const todayStr = fmt(now);
+      const min = new Date(now);
+      min.setDate(min.getDate() - retro);
+      const minStr = fmt(min);
+      return {
+        disabledDate(time) {
+          const s = fmt(time);
+          return s > todayStr || s < minStr;
+        }
+      };
+    },
+    dialogTitle() {
+      return this.form.id ? '编辑打卡' : '立即打卡';
     }
   },
   created() {
     this.loadAll();
   },
+  mounted() {
+    window.addEventListener('resize', this.handleResize);
+  },
+  beforeDestroy() {
+    window.removeEventListener('resize', this.handleResize);
+    this.disposeCharts();
+  },
   methods: {
     async loadAll() {
       await Promise.all([
         this.loadTypes(),
-        this.loadStats(),
-        this.loadCalendar(),
-        this.loadList()
+        this.loadSetting(),
+        this.loadMonth(true)
       ]);
     },
     async loadTypes() {
       try {
-        const res = await getSportTypes();
-        this.sportTypes = res.dataList || res.daoResult || [];
-      } catch (e) { /* 拦截器已提示 */ }
-    },
-    async loadStats() {
-      try {
-        const res = await getStats();
-        this.stats = res.daoResult || { streakDays: 0, weekDays: 0, monthDays: 0, totalDuration: 0 };
-      } catch (e) { /* 拦截器已提示 */ }
-    },
-    async loadCalendar() {
-      try {
-        const month = this.formatMonth(this.calendarDate);
-        const res = await getCalendar({ month });
-        this.checkedDays = res.dataList || res.daoResult || [];
-      } catch (e) { /* 拦截器已提示 */ }
-      this.todayChecked = this.checkedDays.indexOf(this.formatDate(new Date())) > -1;
-    },
-    async loadList() {
-      this.listLoading = true;
-      try {
-        const params = {};
-        if (this.dateRange && this.dateRange.length === 2) {
-          params.startDate = this.dateRange[0];
-          params.endDate = this.dateRange[1];
+        const cached = this.readTypesCache();
+        if (cached) {
+          this.sportTypes = cached;
+          return;
         }
-        const res = await listCheckin(params);
-        this.tableData = res.dataList || [];
-      } catch (e) {
-        // 拦截器已提示
-      } finally {
-        this.listLoading = false;
-      }
+        const res = await getSportTypes();
+        const list = res.dataList || res.daoResult || [];
+        this.sportTypes = list;
+        this.writeTypesCache(list);
+      } catch (e) { /* 拦截器已提示 */ }
+    },
+    readTypesCache() {
+      try {
+        const raw = localStorage.getItem(TYPES_CACHE_KEY);
+        if (!raw) return null;
+        const obj = JSON.parse(raw);
+        if (!obj || !obj.list || !obj.at) return null;
+        if (Date.now() - obj.at > TYPES_CACHE_TTL) return null;
+        return Array.isArray(obj.list) ? obj.list : null;
+      } catch (e) { return null; }
+    },
+    writeTypesCache(list) {
+      try {
+        localStorage.setItem(TYPES_CACHE_KEY, JSON.stringify({ at: Date.now(), list }));
+      } catch (e) { /* 忽略存储异常 */ }
+    },
+    async loadSetting() {
+      try {
+        const res = await getSetting();
+        const d = res.daoResult || {};
+        this.weekGoalDays = d.weekGoalDays || DEFAULT_WEEK_GOAL;
+        this.monthGoalDays = d.monthGoalDays || DEFAULT_MONTH_GOAL;
+        this.retroDays = d.retroDays || 0;
+      } catch (e) { /* 拦截器已提示 */ }
+    },
+    async loadMonth(first) {
+      const req = ++this.monthRequest;
+      const month = this.formatMonth(this.calendarDate);
+      if (first) this.statsLoaded = false;
+      await Promise.all([
+        this.loadStats(req, month),
+        this.loadCalendar(req, month),
+        this.loadList(req, month)
+      ]);
+      if (req === this.monthRequest) this.statsLoaded = true;
+    },
+    async loadStatsQuiet() {
+      await this.loadStats(this.monthRequest, this.formatMonth(this.calendarDate));
+    },
+    async loadStats(req, month) {
+      try {
+        const res = await getStats({ month });
+        if (req !== this.monthRequest) return;
+        const d = res.daoResult || {};
+        this.stats = {
+          streakDays: d.streakDays || 0,
+          weekDays: d.weekDays || 0,
+          monthDays: d.monthDays || 0,
+          totalDuration: d.totalDuration || 0,
+          totalCount: d.totalCount || 0
+        };
+        if (d.weekGoalDays) this.weekGoalDays = d.weekGoalDays;
+        if (d.monthGoalDays) this.monthGoalDays = d.monthGoalDays;
+      } catch (e) { /* 拦截器已提示 */ }
+    },
+    async loadCalendar(req, month) {
+      try {
+        const res = await getCalendar({ month });
+        if (req !== this.monthRequest) return;
+        this.checkedDays = res.dataList || res.daoResult || [];
+        if (this.isCurrentMonth) {
+          this.todayChecked = this.checkedDays.indexOf(this.formatDate(new Date())) > -1;
+        }
+      } catch (e) { /* 拦截器已提示 */ }
+    },
+    async loadList(req, month) {
+      try {
+        const range = this.monthRange(month);
+        const res = await listCheckin(range);
+        if (req !== this.monthRequest) return;
+        this.records = res.dataList || [];
+      } catch (e) { /* 拦截器已提示 */ }
+    },
+    monthRange(month) {
+      const [y, m] = month.split('-').map(Number);
+      const last = new Date(y, m, 0).getDate();
+      const pad = n => String(n).padStart(2, '0');
+      return { startDate: `${month}-01`, endDate: `${month}-${pad(last)}` };
     },
     isChecked(day) {
       return this.checkedDays.indexOf(day) > -1;
+    },
+    recordOf(day) {
+      return this.records.find(r => r.checkinDate === day) || null;
     },
     typeName(code) {
       const item = this.sportTypes.find(t => t.code === code);
@@ -328,17 +542,153 @@ export default {
     typeIcon(code) {
       return SPORT_ICONS[code] || SPORT_ICONS.other;
     },
-    dayIcon(day) {
-      const row = this.tableData.find(r => r.checkinDate === day);
-      return row ? this.typeIcon(row.sportTypeCode) : 'el-icon-check';
+    typeColor(code) {
+      return SPORT_COLORS[code] || SPORT_COLORS.other;
     },
-    async refreshAll() {
-      await Promise.all([this.loadStats(), this.loadCalendar(), this.loadList()]);
+    handleDayClick(day) {
+      if (!this.isChecked(day)) return;
+      this.detail = { date: day, record: this.recordOf(day) };
+      this.detailVisible = true;
+    },
+    ariaLabelForDay(day) {
+      const parts = day.split('-');
+      const label = `${parts[1]} 月 ${parts[2]} 日`;
+      return this.isChecked(day) ? `${label} 已打卡，回车查看详情` : label;
+    },
+    openAdd() {
+      const today = this.formatDate(new Date());
+      const retro = this.retroDays || 0;
+      if (this.isChecked(today) && retro === 0) {
+        this.$message.info('今天已经打卡啦，明天继续坚持');
+        return;
+      }
+      let defaultDate = today;
+      if (this.isChecked(today)) {
+        for (let i = 1; i <= retro; i++) {
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const ds = this.formatDate(d);
+          if (!this.isChecked(ds)) { defaultDate = ds; break; }
+          if (i === retro) defaultDate = null;
+        }
+      }
+      if (!defaultDate) {
+        this.$message.info('最近可补卡日期都已打卡，继续保持');
+        return;
+      }
+      this.form = { id: null, checkinDate: defaultDate, sportTypeCode: '', sportDuration: null };
+      this.dialogVisible = true;
+      this.$nextTick(() => {
+        if (this.$refs.form) this.$refs.form.clearValidate();
+      });
+    },
+    openEdit() {
+      const r = this.detail.record;
+      if (!r) return;
+      this.form = {
+        id: r.id,
+        checkinDate: r.checkinDate,
+        sportTypeCode: r.sportTypeCode,
+        sportDuration: r.sportDuration != null ? r.sportDuration : null
+      };
+      this.detailVisible = false;
+      this.dialogVisible = true;
+      this.$nextTick(() => {
+        if (this.$refs.form) this.$refs.form.clearValidate();
+      });
+    },
+    handleDelete() {
+      const r = this.detail.record;
+      if (!r) return;
+      this.$confirm(`确认删除 ${this.detail.date} 的打卡记录？`, '提示', { type: 'warning' })
+        .then(() => deleteCheckin(r.id))
+        .then(() => {
+          this.$message.success('已删除');
+          this.detailVisible = false;
+          this.loadMonth();
+        })
+        .catch(() => {});
+    },
+    handleSubmit() {
+      this.$refs.form.validate(async valid => {
+        if (!valid) return;
+        this.submitting = true;
+        const payload = {
+          checkinDate: this.form.checkinDate,
+          sportTypeCode: this.form.sportTypeCode,
+          sportDuration: this.form.sportDuration
+        };
+        try {
+          if (this.form.id) {
+            payload.id = this.form.id;
+            await updateCheckin(payload);
+            this.$message.success('已更新');
+            this.dialogVisible = false;
+            this.loadMonth();
+          } else {
+            const res = await addCheckin(payload);
+            this.applyOptimisticAdd(res && res.daoResult, payload);
+            this.$message.success('打卡成功');
+            this.dialogVisible = false;
+            this.loadStatsQuiet();
+          }
+        } catch (e) {
+          // 拦截器已提示
+        } finally {
+          this.submitting = false;
+        }
+      });
+    },
+    applyOptimisticAdd(created, payload) {
+      const day = (created && created.checkinDate) || payload.checkinDate;
+      if (!day) return;
+      if (this.checkedDays.indexOf(day) < 0) {
+        this.checkedDays = this.checkedDays.concat(day).sort();
+      }
+      const sameMonth = this.formatMonth(this.calendarDate) === day.slice(0, 7);
+      if (sameMonth) {
+        const rec = Object.assign({ id: created && created.id, submitTime: created && created.submitTime }, payload);
+        const next = [rec].concat(this.records.filter(r => r.checkinDate !== day));
+        this.records = next;
+      }
+      if (day === this.formatDate(new Date())) this.todayChecked = true;
+    },
+    openSetting() {
+      this.settingForm = {
+        weekGoalDays: this.weekGoalDays,
+        monthGoalDays: this.monthGoalDays
+      };
+      this.settingVisible = true;
+      this.$nextTick(() => {
+        if (this.$refs.settingForm) this.$refs.settingForm.clearValidate();
+      });
+    },
+    handleSaveSetting() {
+      this.settingSaving = true;
+      saveSetting({
+        weekGoalDays: this.settingForm.weekGoalDays,
+        monthGoalDays: this.settingForm.monthGoalDays
+      }).then(() => {
+        this.weekGoalDays = this.settingForm.weekGoalDays;
+        this.monthGoalDays = this.settingForm.monthGoalDays;
+        this.$message.success('目标已保存');
+        this.settingVisible = false;
+      }).catch(() => { /* 拦截器已提示 */ })
+        .finally(() => { this.settingSaving = false; });
     },
     formatMonth(date) {
       const y = date.getFullYear();
       const m = String(date.getMonth() + 1).padStart(2, '0');
       return `${y}-${m}`;
+    },
+    formatMonthTitle(date) {
+      return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`;
+    },
+    changeMonth(offset) {
+      const d = new Date(this.calendarDate);
+      d.setDate(1);
+      d.setMonth(d.getMonth() + offset);
+      this.calendarDate = d;
     },
     formatDate(date) {
       const y = date.getFullYear();
@@ -346,40 +696,79 @@ export default {
       const d = String(date.getDate()).padStart(2, '0');
       return `${y}-${m}-${d}`;
     },
-    openAdd() {
-      if (this.todayChecked) {
-        this.$message.info('今天已经打卡啦，明天继续坚持');
-        return;
+    /* 图表：饼图（类型分布）+ 折线图（每日时长） */
+    chartData() {
+      const typeCount = {};
+      const dayDuration = {};
+      this.records.forEach(r => {
+        const code = r.sportTypeCode || 'other';
+        typeCount[code] = (typeCount[code] || 0) + 1;
+        const day = r.checkinDate;
+        dayDuration[day] = (dayDuration[day] || 0) + (r.sportDuration || 0);
+      });
+      const pieData = Object.keys(typeCount).map(code => ({
+        name: this.typeName(code),
+        value: typeCount[code]
+      }));
+      const [y, m] = this.formatMonth(this.calendarDate).split('-').map(Number);
+      const last = new Date(y, m, 0).getDate();
+      const days = [];
+      const durations = [];
+      for (let i = 1; i <= last; i++) {
+        const ds = `${this.formatMonth(this.calendarDate)}-${String(i).padStart(2, '0')}`;
+        days.push(String(i));
+        durations.push(dayDuration[ds] || 0);
       }
-      this.form = {
-        checkinDate: this.formatDate(new Date()),
-        sportTypeCode: '',
-        sportDuration: null
-      };
-      this.dialogVisible = true;
-      this.$nextTick(() => {
-        if (this.$refs.form) this.$refs.form.clearValidate();
-      });
+      return { pieData, days, durations };
     },
-    handleSubmit() {
-      this.$refs.form.validate(async valid => {
-        if (!valid) return;
-        this.submitting = true;
-        try {
-          await addCheckin({
-            checkinDate: this.form.checkinDate,
-            sportTypeCode: this.form.sportTypeCode,
-            sportDuration: this.form.sportDuration
-          });
-          this.$message.success('打卡成功');
-          this.dialogVisible = false;
-          await this.refreshAll();
-        } catch (e) {
-          // 拦截器已提示
-        } finally {
-          this.submitting = false;
-        }
-      });
+    renderCharts() {
+      if (!this.$refs.pieChart || !this.$refs.trendChart) return;
+      if (!this.pieChart) this.pieChart = echarts.init(this.$refs.pieChart);
+      if (!this.trendChart) this.trendChart = echarts.init(this.$refs.trendChart);
+      const { pieData, days, durations } = this.chartData();
+      this.pieChart.setOption({
+        color: CHART_GREENS,
+        tooltip: { trigger: 'item', formatter: '{b}: {c} 次 ({d}%)' },
+        legend: { bottom: 0, textStyle: { fontSize: 11 } },
+        series: [{
+          type: 'pie',
+          radius: ['40%', '65%'],
+          center: ['50%', '45%'],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+          label: { formatter: '{b}: {c}' },
+          data: pieData
+        }]
+      }, true);
+      this.trendChart.setOption({
+        color: [CHART_GREENS[0]],
+        tooltip: { trigger: 'axis', formatter: p => `${p[0].axisValue} 日：${p[0].data} 分钟` },
+        grid: { left: 36, right: 18, top: 18, bottom: 28 },
+        xAxis: { type: 'category', boundaryGap: false, data: days },
+        yAxis: { type: 'value', name: '分钟', minInterval: 1 },
+        series: [{
+          type: 'line',
+          smooth: true,
+          symbol: 'circle',
+          symbolSize: 6,
+          lineStyle: { width: 3 },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(47,133,90,0.28)' },
+              { offset: 1, color: 'rgba(47,133,90,0.02)' }
+            ])
+          },
+          data: durations
+        }]
+      }, true);
+    },
+    handleResize() {
+      if (this.pieChart) this.pieChart.resize();
+      if (this.trendChart) this.trendChart.resize();
+    },
+    disposeCharts() {
+      if (this.pieChart) { this.pieChart.dispose(); this.pieChart = null; }
+      if (this.trendChart) { this.trendChart.dispose(); this.trendChart = null; }
     }
   }
 };
@@ -387,81 +776,39 @@ export default {
 
 <style scoped>
 .sport-checkin {
-  --sport-bg: #f4f5ef;
+  --sport-bg: #f5f7f6;
   --sport-surface: #ffffff;
   --sport-ink: #173f35;
   --sport-text: #263b35;
-  --sport-muted: #62716b;
-  --sport-line: #e2e7df;
-  --sport-soft: #edf2e9;
-  --sport-stripe: #fafbf8;
-  --sport-accent: #d9f99d;
-  --sport-accent-strong: #bde76d;
-  --sport-header: #123d32;
-  --sport-header-deep: #0c2e26;
-  --sport-on-dark: #f6f8f2;
+  --sport-muted: #6b7872;
+  --sport-line: #e3eae6;
+  --sport-soft: #eef6f1;
+  --sport-accent: #2f855a;
+  --sport-accent-strong: #276749;
+  --sport-header: #2f855a;
+  --sport-header-deep: #276749;
+  --sport-on-dark: #ffffff;
   --sport-danger: #c74848;
-  --sport-shadow: 0 8px 28px rgba(23, 63, 53, 0.08);
-  --sport-shadow-hover: 0 18px 40px rgba(23, 63, 53, 0.12);
-  --sport-radius: 18px;
+  --sport-shadow: 0 1px 2px rgba(23, 63, 53, 0.03), 0 2px 8px rgba(23, 63, 53, 0.03);
+  --sport-shadow-hover: 0 4px 12px rgba(23, 63, 53, 0.07);
+  --sport-radius: 8px;
   --font-display: 'Bahnschrift', 'DIN Alternate', 'Avenir Next', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   min-height: 100vh;
   overflow-x: hidden;
   color: var(--sport-text);
-  background:
-    radial-gradient(circle at 8% 36%, rgba(217, 249, 157, 0.22), transparent 24rem),
-    radial-gradient(circle at 94% 78%, rgba(23, 63, 53, 0.06), transparent 28rem),
-    var(--sport-bg);
+  background: var(--sport-bg);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
 }
 
 .sport-checkin .page-header {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
   padding: 0;
-  color: var(--sport-on-dark);
-  background:
-    radial-gradient(circle at 82% 28%, rgba(217, 249, 157, 0.13), transparent 20rem),
-    linear-gradient(125deg, var(--sport-header-deep), var(--sport-header));
+  color: var(--sport-text);
+  border-bottom: 1px solid var(--sport-line);
+  background: var(--sport-surface);
   box-shadow: none;
-}
-
-.header-track {
-  position: absolute;
-  z-index: -1;
-  top: 24px;
-  right: -12%;
-  width: 68%;
-  height: 260px;
-  border: 1px solid rgba(217, 249, 157, 0.22);
-  border-radius: 50%;
-  opacity: 0.7;
-  transform: rotate(-9deg);
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0,
-    transparent 39px,
-    rgba(217, 249, 157, 0.12) 40px,
-    transparent 41px
-  );
-}
-
-.header-word {
-  position: absolute;
-  z-index: -1;
-  right: 2%;
-  bottom: -36px;
-  color: transparent;
-  font-family: var(--font-display);
-  font-size: 190px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.06em;
-  -webkit-text-stroke: 1px rgba(246, 248, 242, 0.08);
-  user-select: none;
 }
 
 .sport-checkin .header-inner {
@@ -469,7 +816,7 @@ export default {
   max-width: 1240px;
   height: auto;
   margin: 0 auto;
-  padding: 24px 32px 56px;
+  padding: 24px 32px;
   display: block;
   box-sizing: border-box;
 }
@@ -478,8 +825,7 @@ export default {
 .header-title,
 .stat-top,
 .card-header,
-.card-title-wrap,
-.record-heading {
+.card-title-wrap {
   display: flex;
   align-items: center;
 }
@@ -495,14 +841,14 @@ export default {
 
 .brand-mark {
   display: grid;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   place-items: center;
-  color: var(--sport-header);
+  color: var(--sport-on-dark);
   background: var(--sport-accent);
-  border-radius: 14px 14px 14px 4px;
-  font-size: 22px;
-  transform: rotate(-4deg);
+  border-radius: 8px;
+  font-size: 20px;
 }
 
 .brand-eyebrow,
@@ -514,32 +860,45 @@ export default {
 .brand-eyebrow {
   display: block;
   margin-bottom: 3px;
-  color: rgba(246, 248, 242, 0.62);
+  color: var(--sport-accent);
   font-size: 10px;
   font-weight: 600;
 }
 
 .header-title h1 {
   margin: 0;
-  font-size: 20px;
+  color: var(--sport-ink);
+  font-size: 24px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+}
+
+.header-subtitle {
+  margin: 0;
+  color: var(--sport-muted);
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .sport-checkin .page-body {
   position: relative;
-  z-index: 2;
   max-width: 1240px;
-  margin: -40px auto 0;
-  padding: 0 32px 40px;
+  margin: 0 auto;
+  padding: 24px 32px 40px;
   box-sizing: border-box;
 }
 
 .stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   margin-bottom: 2px;
 }
 
 .stats-row .el-col {
+  display: flex;
+  align-items: stretch;
   margin-bottom: 18px;
 }
 
@@ -552,17 +911,30 @@ export default {
 }
 
 .stat-card {
-  min-height: 142px;
-  transition: transform 180ms ease-out, box-shadow 180ms ease-out;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 136px;
+  transition: border-color 180ms ease-out, box-shadow 180ms ease-out;
 }
 
 .stats-row .el-col:first-child .stat-card {
-  border-color: var(--sport-accent);
-  background: var(--sport-accent);
+  border-color: #d6e8dc;
+  background: var(--sport-soft);
 }
 
 ::v-deep .stat-card .el-card__body {
-  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: 20px 24px;
+}
+
+/* el-skeleton 的根节点始终包裹一层 div，需透传 flex 布局给卡片内容 */
+::v-deep .stat-card .el-card__body > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 .stat-top {
@@ -572,17 +944,18 @@ export default {
 
 .stat-top > i {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   place-items: center;
-  color: var(--sport-ink);
+  color: var(--sport-accent);
   background: var(--sport-soft);
-  border-radius: 10px;
+  border-radius: 6px;
   font-size: 16px;
 }
 
 .stats-row .el-col:first-child .stat-top > i {
-  background: rgba(23, 63, 53, 0.09);
+  color: var(--sport-accent-strong);
+  background: rgba(47, 133, 90, 0.1);
 }
 
 .stat-label {
@@ -600,14 +973,14 @@ export default {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  margin-top: 9px;
+  margin-top: 8px;
   overflow-wrap: anywhere;
   color: var(--sport-ink);
   font-family: var(--font-display);
-  font-size: 36px;
+  font-size: 30px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -619,17 +992,18 @@ export default {
 }
 
 .stat-caption {
-  margin: 7px 0 0;
+  margin: auto 0 0;
+  padding-top: 7px;
   color: var(--sport-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
 .stat-progress {
-  height: 5px;
+  height: 4px;
   margin-top: 10px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--sport-soft);
 }
 
@@ -637,8 +1011,8 @@ export default {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--sport-accent-strong), var(--sport-ink));
-  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  background: var(--sport-accent);
+  transition: width 300ms ease-out;
 }
 
 .main-row {
@@ -657,7 +1031,7 @@ export default {
 }
 
 ::v-deep .panel-card > .el-card__header {
-  padding: 20px 22px;
+  padding: 20px 24px;
   border-bottom-color: var(--sport-line);
   background: var(--sport-surface);
 }
@@ -674,21 +1048,21 @@ export default {
 
 .card-icon {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   place-items: center;
-  color: var(--sport-ink);
+  color: var(--sport-accent);
   background: var(--sport-soft);
-  border-radius: 12px;
-  font-size: 18px;
+  border-radius: 6px;
+  font-size: 17px;
 }
 
 .section-kicker {
   display: block;
   margin-bottom: 2px;
   color: var(--sport-muted);
-  font-size: 9px;
-  font-weight: 600;
+  font-size: 10px;
+  font-weight: 500;
 }
 
 .card-title-wrap h3 {
@@ -701,24 +1075,24 @@ export default {
 
 .sport-checkin .checkin-button.el-button,
 .sport-checkin .dialog-submit.el-button {
-  min-height: 42px;
+  min-height: 40px;
   padding: 0 20px;
-  color: var(--sport-header-deep);
+  color: var(--sport-on-dark);
   border-color: var(--sport-accent);
-  border-radius: 12px;
+  border-radius: 6px;
   background: var(--sport-accent);
   font-weight: 600;
-  transition: background-color 180ms ease-out, border-color 180ms ease-out, transform 180ms ease-out;
+  transition: background-color 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
 }
 
 .sport-checkin .checkin-button.el-button:hover,
 .sport-checkin .checkin-button.el-button:focus,
 .sport-checkin .dialog-submit.el-button:hover,
 .sport-checkin .dialog-submit.el-button:focus {
-  color: var(--sport-header-deep);
+  color: var(--sport-on-dark);
   border-color: var(--sport-accent-strong);
   background: var(--sport-accent-strong);
-  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(47, 133, 90, 0.16);
 }
 
 /* 今日已完成：按钮切换为墨绿实底 + 勾选图标 */
@@ -734,42 +1108,6 @@ export default {
   border-color: var(--sport-header-deep);
   background: var(--sport-header-deep);
   transform: none;
-}
-
-/* 列表里的运动类型图标 */
-.type-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.type-cell > i {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  color: var(--sport-ink);
-  background: var(--sport-soft);
-  border-radius: 8px;
-  font-size: 14px;
-}
-
-.record-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.record-type-icon {
-  display: grid;
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  place-items: center;
-  color: var(--sport-header-deep);
-  background: var(--sport-accent);
-  border-radius: 12px 12px 12px 4px;
-  font-size: 18px;
 }
 
 .calendar-legend {
@@ -805,22 +1143,33 @@ export default {
   border-bottom: 0;
 }
 
-::v-deep .calendar-card .el-calendar__title {
+/* 自定义月份切换栏：左右箭头 + 年月标题 */
+.calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 20px;
+}
+
+.calendar-month {
+  min-width: 110px;
   color: var(--sport-ink);
   font-family: var(--font-display);
   font-size: 15px;
   font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
-::v-deep .calendar-card .el-calendar__button-group .el-button {
-  min-height: 34px;
+.sport-checkin .month-nav.el-button {
   color: var(--sport-text);
   border-color: var(--sport-line);
   background: var(--sport-surface);
 }
 
-::v-deep .calendar-card .el-calendar__button-group .el-button:hover,
-::v-deep .calendar-card .el-calendar__button-group .el-button:focus {
+.sport-checkin .month-nav.el-button:hover,
+.sport-checkin .month-nav.el-button:focus {
   color: var(--sport-ink);
   border-color: var(--sport-accent-strong);
   background: var(--sport-soft);
@@ -838,7 +1187,7 @@ export default {
 }
 
 ::v-deep .calendar-card .el-calendar-table .el-calendar-day {
-  height: 66px;
+  height: 72px;
   padding: 5px;
   transition: background-color 160ms ease-out;
 }
@@ -852,12 +1201,12 @@ export default {
 }
 
 .calendar-cell {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
+  gap: 4px;
   flex-direction: column;
 }
 
@@ -866,94 +1215,232 @@ export default {
   width: 32px;
   height: 32px;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 6px;
   color: var(--sport-text);
   font-family: var(--font-display);
   font-size: 14px;
-  transition: color 160ms ease-out, background-color 160ms ease-out, transform 160ms ease-out;
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+
+.calendar-cell.is-checked {
+  cursor: pointer;
 }
 
 .calendar-cell.is-checked .day-num {
-  color: var(--sport-header-deep);
-  background: var(--sport-accent);
-  box-shadow: 0 4px 10px rgba(103, 129, 53, 0.16);
-  font-weight: 600;
-  transform: rotate(-3deg);
-}
-
-.check-icon {
-  position: absolute;
-  bottom: 3px;
   color: var(--sport-ink);
-  font-size: 12px;
-  animation: sport-pop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-weight: 600;
 }
 
-@keyframes sport-pop {
-  from { opacity: 0; transform: scale(0); }
-  to { opacity: 1; transform: scale(1); }
+.check-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sport-accent);
+  box-shadow: 0 0 0 3px rgba(47, 133, 90, 0.12);
 }
 
-.records-header {
-  align-items: flex-start;
-  flex-direction: column;
+.calendar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
-.date-filter {
-  width: 100%;
-}
-
-::v-deep .records-card .el-card__body {
-  padding: 0 0 12px;
-}
-
-::v-deep .date-filter.el-range-editor.el-input__inner {
+.sport-checkin .ghost-btn.el-button {
+  color: var(--sport-text);
   border-color: var(--sport-line);
-  border-radius: 10px;
-  background: var(--sport-bg);
-}
-
-::v-deep .date-filter .el-range-input {
-  color: var(--sport-text);
-  background: transparent;
-  font-size: 12px;
-}
-
-::v-deep .desktop-record-table {
-  color: var(--sport-text);
   background: var(--sport-surface);
 }
 
-::v-deep .desktop-record-table th.el-table__cell {
-  padding: 10px 0;
+.sport-checkin .ghost-btn.el-button:hover,
+.sport-checkin .ghost-btn.el-button:focus {
+  color: var(--sport-ink);
+  border-color: var(--sport-accent-strong);
+  background: var(--sport-soft);
+}
+
+.legend-tip {
   color: var(--sport-muted);
-  border-bottom-color: var(--sport-line);
-  background: var(--sport-bg);
+  font-size: 11px;
+}
+
+/* 日历卡片内的引导 / 断签提醒横幅 */
+.calendar-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 22px 0;
+  padding: 10px 14px;
+  color: #6b4f13;
+  background: #fdf6e3;
+  border: 1px solid #f1e3bb;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.calendar-banner > i {
+  color: #b7791f;
+  font-size: 15px;
+}
+
+.calendar-banner.is-empty {
+  color: #1f4637;
+  background: var(--sport-soft);
+  border-color: #d3e7dc;
+}
+
+.calendar-banner.is-empty > i {
+  color: var(--sport-accent-strong);
+}
+
+/* 成就徽章条 */
+.milestone-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -6px 0 20px;
+}
+
+.milestone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--sport-muted);
+  background: var(--sport-surface);
+  border: 1px solid var(--sport-line);
+  border-radius: 999px;
+  font-size: 11px;
+  transition: color 180ms ease-out, border-color 180ms ease-out, background-color 180ms ease-out;
+}
+
+.milestone-chip.is-hit {
+  color: var(--sport-accent-strong);
+  background: var(--sport-soft);
+  border-color: #cbe5d6;
+  font-weight: 500;
+}
+
+.milestone-chip > i {
+  font-size: 12px;
+}
+
+/* 图表卡片 */
+.chart-card {
+  margin-top: 0;
+}
+
+.chart-row {
+  padding: 6px 12px 8px;
+}
+
+.chart-block {
+  position: relative;
+  min-width: 0;
+}
+
+.chart-title {
+  margin: 0 0 6px;
+  color: var(--sport-muted);
   font-size: 12px;
   font-weight: 500;
 }
 
-::v-deep .desktop-record-table td.el-table__cell {
-  padding: 11px 0;
-  border-bottom-color: var(--sport-line);
+.chart-canvas {
+  width: 100%;
+  height: 300px;
 }
 
-::v-deep .desktop-record-table .el-table__row--striped td.el-table__cell {
-  background: var(--sport-stripe);
+.chart-empty {
+  position: absolute;
+  top: 40px;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 260px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  color: var(--sport-muted);
+  background: var(--sport-surface);
 }
 
-::v-deep .desktop-record-table .el-table__body tr:hover > td.el-table__cell {
-  background: var(--sport-soft);
+.chart-empty > i {
+  margin-bottom: 10px;
+  color: var(--sport-accent-strong);
+  font-size: 30px;
 }
 
-::v-deep .desktop-record-table .el-button--text {
-  min-width: 42px;
-  min-height: 36px;
+.chart-empty span {
+  font-size: 12px;
+}
+
+/* 目标设置弹窗 */
+.setting-hint {
+  display: block;
+  margin-top: 5px;
+  color: var(--sport-muted);
+  font-size: 11px;
+}
+
+/* 打卡详情弹窗 */
+.detail-body {
+  text-align: center;
+}
+
+.detail-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 14px;
+  place-items: center;
+  border-radius: 18px 18px 18px 6px;
+  font-size: 34px;
+  line-height: 1;
+  box-shadow: 0 6px 16px rgba(23, 63, 53, 0.12);
+}
+
+.detail-type {
+  margin: 0;
   color: var(--sport-ink);
+  font-size: 20px;
+  font-weight: 600;
 }
 
-.mobile-record-list {
-  display: none;
+.detail-date {
+  margin: 6px 0 0;
+  color: var(--sport-muted);
+  font-family: var(--font-display);
+  font-size: 13px;
+}
+
+.detail-meta {
+  margin-top: 20px;
+  border: 1px solid var(--sport-line);
+  border-radius: 12px;
+  background: var(--sport-bg);
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.meta-item + .meta-item {
+  border-top: 1px solid var(--sport-line);
+}
+
+.meta-item span {
+  color: var(--sport-muted);
+  font-size: 13px;
+}
+
+.meta-item strong {
+  color: var(--sport-ink);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .dialog-footer {
@@ -963,15 +1450,16 @@ export default {
 }
 
 .dialog-footer .el-button {
-  min-height: 42px;
+  min-height: 40px;
   margin: 0;
   padding: 0 20px;
-  border-radius: 12px;
+  border-radius: 6px;
 }
 
 ::v-deep .sport-dialog {
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(23, 63, 53, 0.14);
 }
 
 ::v-deep .sport-dialog .el-dialog__header {
@@ -997,12 +1485,13 @@ export default {
 ::v-deep .sport-dialog .el-input__inner,
 ::v-deep .sport-dialog .el-textarea__inner {
   border-color: var(--sport-line);
-  border-radius: 10px;
+  border-radius: 6px;
 }
 
 ::v-deep .sport-dialog .el-input__inner:focus,
 ::v-deep .sport-dialog .el-textarea__inner:focus {
-  border-color: var(--sport-ink);
+  border-color: var(--sport-accent);
+  box-shadow: 0 0 0 2px rgba(47, 133, 90, 0.08);
 }
 
 .sport-checkin .el-button:focus-visible {
@@ -1010,60 +1499,38 @@ export default {
   outline-offset: 3px;
 }
 
-@keyframes sport-rise {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 @media (hover: hover) {
   .stat-card:hover {
+    border-color: #cfded5;
     box-shadow: var(--sport-shadow-hover);
-    transform: translateY(-4px);
   }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .stats-row .el-col,
-  .main-row > .el-col {
-    animation: sport-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  .stats-row .el-col:nth-child(1) { animation-delay: 120ms; }
-  .stats-row .el-col:nth-child(2) { animation-delay: 180ms; }
-  .stats-row .el-col:nth-child(3) { animation-delay: 240ms; }
-  .stats-row .el-col:nth-child(4) { animation-delay: 300ms; }
-  .main-row > .el-col:nth-child(1) { animation-delay: 340ms; }
-  .main-row > .el-col:nth-child(2) { animation-delay: 400ms; }
 }
 
 @media (max-width: 991px) {
   .main-row > .el-col { width: 100%; }
-  ::v-deep .desktop-record-table { display: table; }
 }
 
 @media (max-width: 768px) {
   .sport-checkin .header-inner {
-    padding: 18px 20px 50px;
+    padding: 20px;
   }
 
-  .header-word {
-    right: -24px;
-    bottom: -12px;
-    font-size: 112px;
-  }
-
-  .header-track {
-    right: -42%;
-    width: 120%;
+  .header-subtitle {
+    display: none;
   }
 
   .brand-mark {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .header-title h1 {
+    font-size: 22px;
   }
 
   .sport-checkin .page-body {
-    margin-top: -32px;
-    padding: 0 16px 28px;
+    margin-top: 0;
+    padding: 20px 16px 28px;
   }
 
   .stats-row { margin-right: -6px !important; margin-left: -6px !important; }
@@ -1071,7 +1538,7 @@ export default {
   .stat-card { min-height: 126px; }
   ::v-deep .stat-card .el-card__body { padding: 16px; }
   .stat-value { gap: 5px; font-size: 29px; }
-  .stat-caption { font-size: 10px; }
+  .stat-caption { font-size: 11px; }
   .stat-progress { height: 4px; margin-top: 8px; }
   .stat-top > i { width: 30px; height: 30px; }
 
@@ -1082,44 +1549,12 @@ export default {
   .sport-checkin .checkin-button.el-button { min-height: 44px; padding: 0 16px; }
 
   .calendar-legend { padding: 12px 16px 0; }
-  .calendar-legend small { display: none; }
   ::v-deep .calendar-card .el-calendar__header { padding: 16px 14px 8px; }
   ::v-deep .calendar-card .el-calendar__body { padding: 4px 8px 10px; }
-  ::v-deep .calendar-card .el-calendar-table .el-calendar-day { height: 52px; padding: 3px; }
+  ::v-deep .calendar-card .el-calendar-table .el-calendar-day { height: 58px; padding: 3px; }
   ::v-deep .calendar-card .el-calendar-table thead th { padding: 8px 0; }
-  .day-num { width: 30px; height: 30px; border-radius: 9px; }
-  .check-icon { bottom: 0; font-size: 10px; }
-
-  ::v-deep .desktop-record-table { display: none; }
-  .mobile-record-list { display: block; min-height: 150px; padding: 4px 16px 12px; }
-  .record-item {
-    display: flex;
-    align-items: stretch;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--sport-line);
-  }
-  .record-item:last-of-type { border-bottom: 0; }
-  .record-main { min-width: 0; flex: 1; }
-  .record-heading { align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .record-heading time { display: block; color: var(--sport-muted); font-family: var(--font-display); font-size: 11px; }
-  .record-heading h4 { margin: 4px 0 0; color: var(--sport-ink); font-size: 16px; font-weight: 600; }
-  .duration-badge {
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    gap: 4px;
-    padding: 5px 8px;
-    color: var(--sport-ink);
-    background: var(--sport-soft);
-    border-radius: 8px;
-    font-size: 11px;
-  }
-  .mobile-empty { display: flex; align-items: center; justify-content: center; min-height: 210px; flex-direction: column; color: var(--sport-muted); }
-  .mobile-empty > i { margin-bottom: 12px; color: var(--sport-accent-strong); font-size: 34px; }
-  .mobile-empty strong { color: var(--sport-text); font-size: 14px; }
-  .mobile-empty span { margin-top: 7px; font-size: 11px; }
+  .calendar-cell { gap: 2px; }
+  .day-num { width: 30px; height: 30px; border-radius: 6px; }
 
   ::v-deep .sport-dialog {
     display: flex;
@@ -1128,7 +1563,7 @@ export default {
     max-height: calc(100dvh - 32px);
     margin: 16px auto !important;
     flex-direction: column;
-    border-radius: 18px;
+    border-radius: 8px;
   }
   ::v-deep .sport-dialog .el-dialog__header { padding: 20px 20px 14px; }
   ::v-deep .sport-dialog .el-dialog__body { overflow-y: auto; padding: 20px; }
@@ -1152,8 +1587,6 @@ export default {
   .card-header { gap: 10px; }
   .card-title-wrap { gap: 8px; }
   .sport-checkin .checkin-button.el-button { padding: 0 12px; }
-  .record-item { gap: 6px; }
-  .duration-badge { padding: 4px 6px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1167,29 +1600,3 @@ export default {
 }
 </style>
 
-<!-- 日期面板挂载到 body，移动端单列显示，避免超出屏幕 -->
-<style>
-@media (max-width: 768px) {
-  .sport-date-range-popper.el-date-range-picker {
-    width: calc(100vw - 24px) !important;
-  }
-  .sport-date-range-popper .el-picker-panel__body {
-    min-width: 0;
-  }
-  .sport-date-range-popper .el-date-range-picker__content {
-    width: 100%;
-    padding: 12px;
-  }
-  .sport-date-range-popper .el-date-range-picker__content.is-left {
-    border-right: 0;
-  }
-  .sport-date-range-popper .el-date-range-picker__content.is-right {
-    display: none;
-  }
-  .sport-date-range-popper .el-date-range-picker__header div {
-    margin-right: 42px;
-    margin-left: 42px;
-    font-size: 14px;
-  }
-}
-</style>

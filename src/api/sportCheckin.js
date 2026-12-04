@@ -20,10 +20,18 @@ export function getCalendar(params) {
   return request({ url: '/user/sportCheckin/calendar', method: 'get', params });
 }
 
-export function getStats() {
-  return request({ url: '/user/sportCheckin/stats', method: 'get' });
+export function getStats(params) {
+  return request({ url: '/user/sportCheckin/stats', method: 'get', params });
 }
 
 export function getSportTypes() {
   return request({ url: '/user/sportCheckin/typeList', method: 'get' });
+}
+
+export function getSetting() {
+  return request({ url: '/user/sportCheckin/setting', method: 'get' });
+}
+
+export function saveSetting(data) {
+  return request({ url: '/user/sportCheckin/setting', method: 'put', data });
 }
