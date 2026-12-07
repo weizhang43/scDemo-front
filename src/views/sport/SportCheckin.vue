@@ -210,6 +210,28 @@
       </div>
     </el-dialog>
 
+    <!-- 删除确认弹窗 -->
+    <el-dialog
+      title="删除确认"
+      :visible.sync="deleteConfirmVisible"
+      width="420px"
+      top="32vh"
+      custom-class="sport-dialog delete-confirm-dialog"
+      :close-on-click-modal="false"
+    >
+      <div class="delete-confirm-body">
+        <span class="delete-confirm-icon"><i class="el-icon-warning-outline" /></span>
+        <div class="delete-confirm-text">
+          <p class="delete-confirm-title">确认删除这条打卡记录？</p>
+          <p class="delete-confirm-desc">{{ deleteConfirmDate }} 的记录将被移除，此操作不可恢复。</p>
+        </div>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="deleteConfirmVisible = false">取消</el-button>
+        <el-button type="danger" :loading="deleting" @click="confirmDelete">确定删除</el-button>
+      </div>
+    </el-dialog>
+
     <!-- 打卡/补卡弹窗 -->
     <el-dialog
       :title="dialogTitle"
@@ -340,6 +362,9 @@ export default {
       monthRequest: 0,
       detailVisible: false,
       detail: { date: '', record: null },
+      deleteConfirmVisible: false,
+      deleteConfirmDate: '',
+      deleting: false,
       dialogVisible: false,
       submitting: false,
       settingVisible: false,
@@ -605,14 +630,24 @@ export default {
     handleDelete() {
       const r = this.detail.record;
       if (!r) return;
-      this.$confirm(`确认删除 ${this.detail.date} 的打卡记录？`, '提示', { type: 'warning' })
-        .then(() => deleteCheckin(r.id))
+      this.deleteConfirmDate = this.detail.date;
+      this.deleteConfirmVisible = true;
+    },
+    confirmDelete() {
+      const r = this.detail.record;
+      if (!r) return;
+      this.deleting = true;
+      deleteCheckin(r.id)
         .then(() => {
+          this.deleting = false;
           this.$message.success('已删除');
+          this.deleteConfirmVisible = false;
           this.detailVisible = false;
           this.loadMonth();
         })
-        .catch(() => {});
+        .catch(() => {
+          this.deleting = false;
+        });
     },
     handleSubmit() {
       this.$refs.form.validate(async valid => {
@@ -921,15 +956,16 @@ export default {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 136px;
+  min-height: 108px;
   transition: border-color 180ms ease-out, box-shadow 180ms ease-out, transform 180ms ease-out;
 }
 
 ::v-deep .stat-card .el-card__body {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
-  padding: 20px 24px;
+  padding: 16px 20px;
 }
 
 /* el-skeleton 的根节点始终包裹一层 div，需透传 flex 布局给卡片内容 */
@@ -940,19 +976,22 @@ export default {
 }
 
 .stat-top {
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 8px;
 }
 
 .stat-top > i {
+  position: absolute;
+  top: 16px;
+  right: 18px;
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   place-items: center;
   color: var(--sport-accent);
   background: var(--sport-soft);
-  border-radius: 6px;
-  font-size: 16px;
+  border-radius: 8px;
+  font-size: 14px;
 }
 
 .stat-label {
@@ -965,13 +1004,13 @@ export default {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  margin-top: 8px;
+  margin-top: 4px;
   overflow-wrap: anywhere;
   color: var(--sport-ink);
   font-family: var(--font-display);
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.2;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -985,7 +1024,7 @@ export default {
 
 .stat-caption {
   margin: auto 0 0;
-  padding-top: 7px;
+  padding-top: 4px;
   color: var(--sport-muted);
   font-size: 12px;
   line-height: 1.5;
@@ -993,7 +1032,7 @@ export default {
 
 .stat-progress {
   height: 4px;
-  margin-top: 10px;
+  margin-top: 6px;
   overflow: hidden;
   border-radius: 2px;
   background: var(--sport-soft);
@@ -1527,6 +1566,60 @@ export default {
   border-top: 1px solid var(--sport-line);
 }
 
+::v-deep .delete-confirm-dialog .el-dialog__header {
+  padding: 20px 24px 14px;
+}
+
+::v-deep .delete-confirm-dialog .el-dialog__body {
+  padding: 4px 24px 12px;
+}
+
+::v-deep .delete-confirm-dialog .el-dialog__footer {
+  padding: 12px 24px 18px;
+}
+
+.delete-confirm-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.delete-confirm-icon {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff7e6;
+  color: #e6a23c;
+  font-size: 18px;
+}
+
+.delete-confirm-text {
+  min-width: 0;
+}
+
+.delete-confirm-title {
+  margin: 2px 0 4px;
+  color: var(--sport-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.delete-confirm-desc {
+  margin: 0;
+  color: var(--sport-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 768px) {
+  ::v-deep .delete-confirm-dialog {
+    margin-top: 28vh !important;
+  }
+}
+
 ::v-deep .sport-dialog .el-input__inner,
 ::v-deep .sport-dialog .el-textarea__inner {
   border-color: var(--sport-line);
@@ -1581,12 +1674,12 @@ export default {
 
   .stats-row { margin-right: -6px !important; margin-left: -6px !important; }
   .stats-row .el-col { padding-right: 6px !important; padding-left: 6px !important; margin-bottom: 12px; }
-  .stat-card { min-height: 126px; }
-  ::v-deep .stat-card .el-card__body { padding: 16px; }
-  .stat-value { gap: 5px; font-size: 29px; }
+  .stat-card { min-height: 104px; }
+  ::v-deep .stat-card .el-card__body { padding: 14px 16px; }
+  .stat-value { gap: 5px; font-size: 26px; }
   .stat-caption { font-size: 11px; }
-  .stat-progress { height: 4px; margin-top: 8px; }
-  .stat-top > i { width: 30px; height: 30px; }
+  .stat-progress { height: 4px; margin-top: 6px; }
+  .stat-top > i { top: 14px; right: 14px; width: 26px; height: 26px; font-size: 13px; }
 
   .main-row { margin-right: 0 !important; margin-left: 0 !important; }
   .main-row > .el-col { padding: 0 !important; margin-bottom: 14px; }
@@ -1627,9 +1720,10 @@ export default {
 @media (max-width: 374px) {
   .sport-checkin .header-inner { padding-right: 16px; padding-left: 16px; }
   .sport-checkin .page-body { padding-right: 12px; padding-left: 12px; }
-  ::v-deep .stat-card .el-card__body { padding: 14px 12px; }
+  ::v-deep .stat-card .el-card__body { padding: 12px; }
   .stat-label { font-size: 12px; }
-  .stat-value { font-size: 26px; }
+  .stat-value { font-size: 24px; }
+  .stat-top > i { top: 12px; right: 12px; width: 24px; height: 24px; font-size: 12px; }
   .card-header { gap: 10px; }
   .card-title-wrap { gap: 8px; }
   .sport-checkin .checkin-button.el-button { padding: 0 12px; }
