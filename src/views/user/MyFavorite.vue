@@ -95,9 +95,8 @@ export default {
       this.loading = true;
       getFavoriteList()
         .then(res => {
-          // 后端 FavoriteController.list 返回 ResponseDto.success(List) → daoResult
-          const raw = res && res.daoResult;
-          this.favorites = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.records) ? raw.records : []);
+          // 后端 ResponseDto.success(List) 重载把列表放进 dataList，读 daoResult 会恒为空（角标却走 dataList，导致对不上）
+          this.favorites = (res && res.dataList) || [];
         })
         .catch(() => { this.favorites = []; })
         .finally(() => { this.loading = false; });
@@ -105,8 +104,9 @@ export default {
     loadHistory() {
       getBrowseList(24)
         .then(res => {
-          const raw = res && (res.daoResult || res.dataList);
-          this.history = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.records) ? raw.records : []);
+          // 后端 ResponseDto.success(List) 重载把列表放进 dataList，读 daoResult 会恒为空
+          const raw = res && res.dataList;
+          this.history = Array.isArray(raw) ? raw : [];
         })
         .catch(() => { this.history = []; });
     },

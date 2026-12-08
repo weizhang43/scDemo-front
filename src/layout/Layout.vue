@@ -330,29 +330,43 @@ export default {
 .level-chip { margin-left: 6px; transform: scale(0.85); }
 .workspace-body { min-width: 0; flex: 1; background: #f5f7fb; }
 .workspace-topbar { display: flex; align-items: center; gap: 10px; height: 62px; flex: 0 0 62px; padding: 0 20px; border-bottom: 1px solid #e4e8f2; }
-.tabs-scroll { display: flex; align-items: center; gap: 7px; overflow-x: auto; min-width: 0; flex: 1; padding: 8px 1px; scrollbar-width: thin; }
-.page-tab { display: flex; align-items: center; flex: 0 0 auto; max-width: 174px; height: 30px; padding: 0 4px 0 10px; border: 1px solid #cbd7eb; border-radius: 8px; background: rgba(255, 255, 255, .72); color: #526581; }
-.page-tab.active { background: #fff; border-color: #99ace4; color: #344bb2; box-shadow: inset 0 -2px #667eea; }
+.tabs-scroll { display: flex; align-items: center; gap: 8px; overflow-x: auto; min-width: 0; flex: 1; padding: 8px 2px; scrollbar-width: thin; scrollbar-color: #c3cdea transparent; }
+.tabs-scroll::-webkit-scrollbar { height: 4px; }
+.tabs-scroll::-webkit-scrollbar-thumb { background: #c3cdea; border-radius: 4px; }
+.tabs-scroll::-webkit-scrollbar-thumb:hover { background: #a6b8dc; }
+.tabs-scroll::-webkit-scrollbar-track { background: transparent; }
+.page-tab { display: flex; align-items: center; flex: 0 0 auto; max-width: 180px; height: 32px; padding: 0 6px 0 12px; border: 1px solid #dbe3f0; border-radius: 9px; background: rgba(255, 255, 255, .6); color: #5a6b8c; transition: background .2s ease, border-color .2s ease, color .2s ease, box-shadow .2s ease, transform .2s ease; }
+.page-tab:hover { background: #fff; border-color: #b3c2e8; color: #344bb2; box-shadow: 0 2px 8px rgba(31, 45, 77, .08); transform: translateY(-1px); }
+.page-tab.active { background: var(--gradient-brand); border-color: transparent; color: #fff; box-shadow: 0 4px 12px rgba(102, 126, 234, .35); }
+.page-tab.active:hover { transform: none; box-shadow: 0 4px 14px rgba(102, 126, 234, .45); }
+/* 激活态前置状态点，替代生硬的底部内阴影线 */
+.page-tab.active::before { content: ''; flex-shrink: 0; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .22); }
 .tab-link, .tab-close { border: 0; background: transparent; color: inherit; cursor: pointer; }
 .tab-link { max-width: 130px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 550; }
-.tab-close { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; font-size: 9px; }
-.tab-close:hover { background: rgba(102,126,234,.14); }
+.page-tab.active .tab-link { font-weight: 600; }
+.tab-close { width: 18px; height: 18px; margin-left: 4px; display: grid; place-items: center; border-radius: 50%; font-size: 10px; opacity: .5; transition: opacity .2s ease, background .2s ease, color .2s ease; }
+.page-tab:hover .tab-close { opacity: 1; }
+.tab-close:hover { background: rgba(102,126,234,.16); color: #344bb2; }
+.page-tab.active .tab-close { opacity: .85; }
+.page-tab.active .tab-close:hover { background: rgba(255, 255, 255, .25); color: #fff; }
 .tab-context-menu {
   position: fixed;
   z-index: 3000;
-  min-width: 110px;
+  min-width: 116px;
   background: #fff;
   border: 1px solid #e4e8f2;
-  border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(31,41,59,.14);
-  padding: 4px 0;
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+  padding: 5px;
 }
 .context-menu-item {
-  padding: 8px 18px;
+  padding: 8px 14px;
   font-size: 13px;
   color: #43537a;
   cursor: pointer;
   white-space: nowrap;
+  border-radius: 6px;
+  transition: background .15s ease, color .15s ease;
 }
 .context-menu-item:hover { background: #f0f3ff; color: #344bb2; }
 .layout-main { overflow: auto; min-height: 0; padding: 20px; background: linear-gradient(180deg, #f5f7fb, #eef1f7); }

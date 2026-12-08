@@ -55,33 +55,29 @@
       </div>
 
       <!-- 我的券 -->
-      <div v-else v-loading="loading">
-        <el-table
-          :data="mineList"
-          border
-          stripe
-          style="width:100%;"
-          :header-cell-style="{ background: '#f5f7fb', color: '#4a5568', fontWeight: 600, textAlign: 'center' }"
-          :cell-style="{ textAlign: 'center' }"
-          empty-text="还没有优惠券，去领券中心看看吧"
-        >
-          <el-table-column type="index" label="序号" width="60" align="center" />
-          <el-table-column prop="name" label="券名称" min-width="150" show-overflow-tooltip />
-          <el-table-column label="优惠规则" min-width="160">
-            <template slot-scope="s">{{ ruleText(s.row) }}</template>
-          </el-table-column>
-          <el-table-column label="有效期" width="300">
-            <template slot-scope="s">{{ formatTime(s.row.validStart) }} ~ {{ formatTime(s.row.validEnd) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template slot-scope="s">
-              <el-tag :type="statusOf(s.row).type" size="mini">{{ statusOf(s.row).label }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="领取时间" width="170">
-            <template slot-scope="scope">{{ formatTime(scope.row.claimTime) }}</template>
-          </el-table-column>
-        </el-table>
+      <div v-else v-loading="loading" class="coupon-grid">
+        <div v-for="item in mineList" :key="item.id" class="coupon-item" :class="{ disabled: isMineInvalid(item) }">
+          <div class="coupon-left">
+            <div class="coupon-value">
+              <template v-if="item.type === 1">
+                <span class="currency">¥</span>{{ num(item.offAmount) }}
+              </template>
+              <template v-else>{{ rateText(item.discountRate) }}<span class="currency">折</span></template>
+            </div>
+            <div class="coupon-threshold">{{ thresholdText(item) }}</div>
+          </div>
+          <div class="coupon-mid">
+            <div class="coupon-name">{{ item.name }}</div>
+            <div class="coupon-time"><i class="el-icon-time" />{{ formatTime(item.validStart) }} ~ {{ formatTime(item.validEnd) }}</div>
+            <div class="coupon-remain"><i class="el-icon-postcard" />领取于 {{ formatTime(item.claimTime) }}</div>
+          </div>
+          <div class="coupon-right">
+            <span class="coupon-status" :class="'is-' + statusOf(item).type">{{ statusOf(item).label }}</span>
+          </div>
+        </div>
+        <el-empty v-if="!loading && mineList.length === 0" description="还没有优惠券，去领券中心看看吧">
+          <el-button type="primary" size="small" round @click="activeTab = 'center'">去领券</el-button>
+        </el-empty>
       </div>
     </el-card>
   </div>
@@ -164,15 +160,13 @@ export default {
       const t = Number(tpl.thresholdAmount || 0);
       return t > 0 ? `满 ${this.num(t)} 元可用` : '无门槛';
     },
-    ruleText(row) {
-      const prefix = this.thresholdText(row) === '无门槛' ? '无门槛' : `满 ${this.num(row.thresholdAmount)} 元`;
-      if (row.type === 1) {
-        return `${prefix}减 ${this.num(row.offAmount)} 元`;
-      }
-      return `${prefix}打 ${this.rateText(row.discountRate)} 折`;
-    },
     statusOf(row) {
       return UC_STATUS[row.status] || { label: '未知', type: 'info' };
+    },
+    /** 已使用 / 已过期的券灰化展示；已锁定（订单占用中）保持彩色 */
+    isMineInvalid(row) {
+      const status = Number(row.status);
+      return status === 2 || status === 3;
     },
     handleClaim(tpl) {
       this.claimingId = tpl.id;
@@ -206,6 +200,15 @@ export default {
 .coupon-time { font-size: 12px; opacity: 0.85; }
 .coupon-remain { font-size: 12px; opacity: 0.85; margin-top: 4px; }
 .coupon-right { flex: 0 0 auto; }
+/* 我的券：状态胶囊 + 信息行图标 */
+.coupon-status { display: inline-block; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.5px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 2px 6px rgba(31, 45, 77, 0.12); white-space: nowrap; }
+.coupon-status.is-success { color: #16a34a; }
+.coupon-status.is-warning { color: #d97706; }
+.coupon-status.is-info { color: #7183a2; }
+.coupon-status.is-danger { color: #dc2626; }
+.coupon-mid .coupon-time i, .coupon-mid .coupon-remain i { margin-right: 4px; font-size: 13px; vertical-align: -1px; }
+/* 空态在网格中占满整行 */
+.coupon-grid >>> .el-empty { grid-column: 1 / -1; }
 @media (max-width: 600px) {
   .coupon-item { flex-wrap: wrap; gap: 12px; }
   .coupon-left { flex-basis: 78px; padding-right: 8px; }

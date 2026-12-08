@@ -82,9 +82,8 @@
               <span class="price-now">¥ {{ lineTotal(scope.row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="116">
+          <el-table-column label="操作" width="90">
             <template slot-scope="scope">
-              <el-button type="default" plain size="mini" icon="el-icon-star-off" class="table-action" :loading="favId === scope.row.pId" @click="moveToFavorite(scope.row)">收藏</el-button>
               <el-button type="danger" plain size="mini" icon="el-icon-delete" class="table-action--danger action-delete" @click="handleDelete(scope.row)">删除</el-button>
             </template>
           </el-table-column>
@@ -175,7 +174,6 @@
 
 <script>
 import { getCartList, updateCartQuantity, deleteCartItem, batchDeleteCart } from '../../api/cart';
-import { favoriteProduct } from '../../api/product';
 import { getMyAddressList } from '../../api/address';
 import { placeOrderV2 } from '../../api/order';
 import { getRecommendProducts } from '../../api/product';
@@ -194,7 +192,6 @@ export default {
       loading: false,
       submitting: false,
       deleting: false,
-      favId: null,
       quantityTimers: {},
       recommends: []
     };
@@ -326,14 +323,6 @@ export default {
             if (row._qtyVersion === version) this.fetchList();
           });
       }, 350);
-    },
-    moveToFavorite(row) {
-      if (this.favId !== null) return;
-      this.favId = row.pId;
-      favoriteProduct(row.pId)
-        .then(() => this.$message.success(`已将「${row.pName || '商品'}」加入收藏`))
-        .catch(() => {})
-        .finally(() => { this.favId = null; });
     },
     clearUnavailable() {
       if (this.deleting) return;

@@ -144,7 +144,8 @@ export default {
       if (this.activeTab === 'unread') params.isRead = 0;
       getMessagePage(params).then(res => {
         if (request !== this.loadRequest) return;
-        const page = (res && res.dataList && res.dataList[0]) || {};
+        // 后端传的是 MyBatis-Plus Page（非 List），走 success(Object) 落在 daoResult
+        const page = (res && res.daoResult) || {};
         this.tableData = page.records || [];
         this.pagination.total = Number(page.total) || 0;
       }).catch(() => {

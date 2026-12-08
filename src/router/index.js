@@ -1,6 +1,5 @@
 import Vue from 'vue';
 import VueRouter from 'vue-router';
-import { Message } from 'element-ui';
 import store from '../store';
 import { getToken, getUser } from '../utils/auth';
 import { canAccess, landingFor, pageKey, pageTitle } from './menuConfig';
@@ -386,7 +385,6 @@ router.beforeEach((to, from, next) => {
     !store.state.openPages.some(page => page.key === pageKey(to))) {
     const firstKey = store.state.openPages[0].key;
     store.commit('CLOSE_PAGE', firstKey);
-    Message.warning('最多打开10个页面，已自动关闭最早的页面');
     next();
   } else {
     if (!hasToken && store.state.openPages.length) store.commit('CLEAR_PAGES');
