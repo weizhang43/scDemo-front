@@ -249,7 +249,9 @@
           <span class="desc-no">{{ (order && order.orderNo) || '-' }}</span>
         </el-form-item>
         <el-form-item label="快递公司" prop="shippingCompany">
-          <el-input v-model="shipForm.shippingCompany" placeholder="请输入快递公司" maxlength="64" />
+          <el-select v-model="shipForm.shippingCompany" placeholder="请选择快递公司" filterable style="width:100%">
+            <el-option v-for="opt in expressOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
         </el-form-item>
         <el-form-item label="快递单号" prop="trackingNo">
           <el-input v-model="shipForm.trackingNo" placeholder="请输入快递单号" maxlength="64" />
@@ -264,13 +266,14 @@
 </template>
 
 <script>
-import { getOrderById, shipOrder, remindPay, getLogistics } from '../../api/order';
+import { getOrderById, updateOrderStatus, shipOrder, remindPay, getLogistics } from '../../api/order';
 import { likeProduct, getMyLikedProducts } from '../../api/product';
 import { getOrderReviewedPIds } from '../../api/review';
 import { getAfterSaleByOrder } from '../../api/aftersale';
 import OrderReviewDialog from '../../components/OrderReviewDialog.vue';
 import AfterSaleApplyDialog from '../../components/AfterSaleApplyDialog.vue';
 import { formatTime, formatAmount, ORDER_STATUS_MAP as STATUS_MAP, AFTERSALE_STATUS_MAP } from '../../utils/format';
+import { loadDictCache } from '../../utils/dictCache';
 
 export default {
   name: 'OrderDetail',
@@ -290,6 +293,7 @@ export default {
       reminding: false,
       shipDialogVisible: false,
       shipSubmitting: false,
+      expressOptions: [],
       cancelling: false,
       confirmingReceive: false,
       shipForm: {
@@ -297,7 +301,7 @@ export default {
         trackingNo: ''
       },
       shipRules: {
-        shippingCompany: [{ required: true, message: '请输入快递公司', trigger: 'blur' }],
+        shippingCompany: [{ required: true, message: '请选择快递公司', trigger: 'change' }],
         trackingNo: [{ required: true, message: '请输入快递单号', trigger: 'blur' }]
       }
     };
@@ -351,6 +355,9 @@ export default {
   },
   created() {
     this.fetchData();
+    loadDictCache(['express_company'], true).then(dict => {
+      this.expressOptions = dict.express_company || [];
+    });
   },
   watch: {
     // 缓存页复用：从其它订单跳转过来时完整重载主体（订单/售后/点赞/评价/物流），

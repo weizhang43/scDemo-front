@@ -121,7 +121,9 @@
             <span class="order-no">{{ shipForm.orderNo || '-' }}</span>
           </el-form-item>
           <el-form-item label="快递公司" prop="shippingCompany">
-            <el-input v-model="shipForm.shippingCompany" placeholder="请输入快递公司" maxlength="64" />
+            <el-select v-model="shipForm.shippingCompany" placeholder="请选择快递公司" filterable style="width:100%">
+              <el-option v-for="opt in expressOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+            </el-select>
           </el-form-item>
           <el-form-item label="快递单号" prop="trackingNo">
             <el-input v-model="shipForm.trackingNo" placeholder="请输入快递单号" maxlength="64" />
@@ -140,6 +142,7 @@
 import { queryOrder, exportOrder, orderStatusCount, shipOrder, remindPay } from '../../api/order';
 import { downloadBlob } from '../../utils/export';
 import { formatTime, formatAmount, ORDER_STATUS_MAP as STATUS_MAP } from '../../utils/format';
+import { loadDictCache } from '../../utils/dictCache';
 
 const STATUS_TABS = [
   { name: '0', label: '待支付' },
@@ -178,6 +181,7 @@ export default {
       cancellingId: null,
       shipDialogVisible: false,
       shipSubmitting: false,
+      expressOptions: [],
       shipForm: {
         id: null,
         orderNo: '',
@@ -185,7 +189,7 @@ export default {
         trackingNo: ''
       },
       shipRules: {
-        shippingCompany: [{ required: true, message: '请输入快递公司', trigger: 'blur' }],
+        shippingCompany: [{ required: true, message: '请选择快递公司', trigger: 'change' }],
         trackingNo: [{ required: true, message: '请输入快递单号', trigger: 'blur' }]
       }
     };
@@ -193,6 +197,9 @@ export default {
   created() {
     this.fetchData();
     this.fetchStatusCount();
+    loadDictCache(['express_company'], true).then(dict => {
+      this.expressOptions = dict.express_company || [];
+    });
   },
   watch: {
     '$route.query.status'(val) {

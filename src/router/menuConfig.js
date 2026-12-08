@@ -62,7 +62,7 @@ export const MENUS = [
       { path: '/stats/type-sales', label: '商品类型销量统计', icon: 'el-icon-s-data' },
       { path: '/stats/monthly-sales', label: '近三个月销量统计', icon: 'el-icon-data-line' },
       { path: '/stats/review-sentiment', label: '评论情感分析', icon: 'el-icon-cpu' },
-      { path: '/stats/user-distribution', label: '用户分布统计', icon: 'el-icon-location-outline' }
+      { path: '/stats/user-distribution', label: '用户分布统计', icon: 'el-icon-location-outline', types: [3] }
     ]
   },
   { path: '/gallery', label: '商品列表', icon: 'el-icon-picture-outline', types: [2] },
@@ -107,7 +107,13 @@ export function normalizeType(uType) {
 
 export function menusForType(uType) {
   const t = normalizeType(uType);
-  return t === null ? [] : MENUS.filter(m => m.types.indexOf(t) > -1);
+  if (t === null) return [];
+  // 子菜单项可单独声明 types 收窄可见范围（如管理员专属报表），未声明则继承父级
+  return MENUS
+    .filter(m => m.types.indexOf(t) > -1)
+    .map(m => (m.children
+      ? { ...m, children: m.children.filter(c => !c.types || c.types.indexOf(t) > -1) }
+      : m));
 }
 
 export function canAccess(uType, types) {

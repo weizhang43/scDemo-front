@@ -170,25 +170,25 @@ const routes = [
             path: 'product-type',
             name: 'ProductTypeStats',
             component: () => import('../views/statistics/ProductTypeStats.vue'),
-            meta: { requiresAuth: true, types: [1] }
+            meta: { requiresAuth: true, types: [1, 3] }
           },
           {
             path: 'type-sales',
             name: 'TypeSalesStats',
             component: () => import('../views/statistics/TypeSalesStats.vue'),
-            meta: { requiresAuth: true, types: [1] }
+            meta: { requiresAuth: true, types: [1, 3] }
           },
           {
             path: 'monthly-sales',
             name: 'MonthlySalesStats',
             component: () => import('../views/statistics/MonthlySalesStats.vue'),
-            meta: { requiresAuth: true, types: [1] }
+            meta: { requiresAuth: true, types: [1, 3] }
           },
           {
             path: 'review-sentiment',
             name: 'ReviewSentiment',
             component: () => import('../views/statistics/ReviewSentiment.vue'),
-            meta: { requiresAuth: true, types: [1] }
+            meta: { requiresAuth: true, types: [1, 3] }
           },
           {
             path: 'user-distribution',

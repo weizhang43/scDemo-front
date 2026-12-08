@@ -21,24 +21,32 @@
         border
         default-expand-all
         :tree-props="{ children: 'children' }"
+        :row-class-name="rowClass"
         :header-cell-style="{ background: '#f7f8fc', color: '#344054', fontWeight: 600, height: '46px' }"
         :row-style="{ height: '58px' }"
-        empty-text="暂无分类"
       >
+        <template slot="empty">
+          <div class="table-empty">
+            <i class="el-icon-folder-opened" />
+            <div>暂无分类，点击右上角"新增一级分类"开始</div>
+          </div>
+        </template>
         <el-table-column type="index" label="序号" width="70" align="center" />
         <el-table-column prop="name" label="分类名称" min-width="220">
           <template slot-scope="s">
-            <span class="category-name">{{ s.row.name }}</span>
+            <span class="category-name" :class="s.row.parentId === 0 ? 'is-top' : 'is-sub'">{{ s.row.name }}</span>
           </template>
         </el-table-column>
         <el-table-column label="层级" width="100" align="center">
           <template slot-scope="s">
-            <el-tag class="level-tag" :type="s.row.parentId === 0 ? 'primary' : 'info'" size="mini" effect="plain">
+            <el-tag class="level-tag" :class="s.row.parentId === 0 ? 'level-top' : 'level-sub'" size="mini" effect="plain">
               {{ s.row.parentId === 0 ? '一级' : '二级' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="sort" label="排序" width="80" align="center" />
+        <el-table-column prop="sort" label="排序" width="80" align="center">
+          <template slot-scope="s"><span class="sort-num">{{ s.row.sort }}</span></template>
+        </el-table-column>
         <el-table-column label="创建时间" width="170" align="center">
           <template slot-scope="scope">{{ formatTime(scope.row.createTime) }}</template>
         </el-table-column>
@@ -135,6 +143,10 @@ export default {
   },
   methods: {
     formatTime,
+    /** 一级分类行加浅底标识，分组更醒目 */
+    rowClass({ row }) {
+      return row.parentId === 0 ? 'row-top' : 'row-sub';
+    },
     fetchTree() {
       this.loading = true;
       getCategoryTree()
@@ -189,7 +201,12 @@ export default {
 
 <style>
 .category-manage { width: 100%; }
-.category-card { overflow: visible; }
+.category-card { overflow: visible; animation: categoryFadeIn 0.35s ease both; }
+@keyframes categoryFadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) { .category-card { animation: none; } }
 .category-manage .category-card.el-card {
   border: 1px solid #e8ecf3 !important;
   border-radius: 14px !important;
@@ -249,10 +266,33 @@ export default {
   border-bottom: 1px solid #f0f2f6;
   color: #475467;
 }
-.category-table .el-table__row:hover > td.el-table__cell { background: #f4f7ff !important; }
 .category-table .el-table__expand-icon { color: #667eea; font-size: 14px; }
-.category-table .category-name { color: #1f2937; font-weight: 600; }
+/* 层级区分：一级行浅底 + 名称前圆点，二级名称弱化 */
+.category-manage .category-table .row-top > td.el-table__cell { background: #fbfcfe !important; border-bottom: 1px solid #e9edf4 !important; }
+/* hover 提亮对一级行同样生效（置于 row-top 之后保证层叠胜出） */
+.category-manage .category-table .el-table__row:hover > td.el-table__cell { background: #f4f7ff !important; }
+.category-table .category-name.is-top { color: #1f2937; font-weight: 650; }
+.category-table .category-name.is-top::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--gradient-brand);
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+  vertical-align: 2px;
+}
+.category-table .category-name.is-sub { color: #475467; font-weight: 500; }
+/* 层级标签：彩色浅底胶囊 */
 .category-table .level-tag { min-width: 44px; border-radius: 999px; padding: 0 9px; }
+.category-table .level-tag.level-top { background: rgba(102, 126, 234, 0.1); border-color: transparent; color: #5a6fd6; }
+.category-table .level-tag.level-sub { background: #f1f4f9; border-color: transparent; color: #7a8694; }
+/* 排序等宽数字 */
+.category-table .sort-num { font-family: var(--font-mono); color: #64748b; font-variant-numeric: tabular-nums; }
+/* 自定义空态 */
+.table-empty { padding: 30px 0; text-align: center; color: #98a2b3; font-size: 13px; }
+.table-empty i { display: block; margin-bottom: 10px; font-size: 36px; color: #c3cad8; }
 .category-manage .category-actions .el-button {
   width: 30px;
   height: 30px;

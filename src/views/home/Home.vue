@@ -5,6 +5,7 @@
       <div class="hero-left">
         <div class="hero-hi">欢迎回来，{{ username }} 👋</div>
         <div class="hero-sub">今日经营概况一览，销售额按商品原价口径统计</div>
+        <div class="hero-date"><i class="el-icon-date" />{{ todayText }}</div>
       </div>
       <div class="hero-stats">
         <MetricCard icon="el-icon-money" label="今日销售额" :value="overview.todayGmv" prefix="¥" />
@@ -205,6 +206,11 @@ export default {
     username() {
       const user = this.$store.state.userInfo || {};
       return user.realName || user.uName || '用户';
+    },
+    todayText() {
+      const d = new Date();
+      const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
+      return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 星期${week}`;
     }
   },
   created() {
@@ -270,7 +276,13 @@ export default {
           {
             name: '销售额', type: 'line', smooth: true, symbolSize: 7,
             data: this.dailySales.map(d => d.gmv),
-            areaStyle: { opacity: 0.12 }
+            // 渐变面积：主色自上而下淡出，替代单色低透明度
+            areaStyle: {
+              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                { offset: 0, color: CHART_COLORS[0] + '4d' },
+                { offset: 1, color: CHART_COLORS[0] + '08' }
+              ])
+            }
           },
           {
             name: '订单量', type: 'bar', yAxisIndex: 1, barWidth: 18,
@@ -325,6 +337,16 @@ export default {
 <style scoped>
 .home { max-width: 1280px; margin: 0 auto; }
 
+/* 区块入场动画：自上而下依次浮现 */
+.hero, .trend-row, .warning-row, .order-card { animation: fadeInUp 0.4s ease both; }
+.trend-row { animation-delay: 0.08s; }
+.warning-row { animation-delay: 0.16s; }
+.order-card { animation-delay: 0.24s; }
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* 顶部欢迎条 */
 .hero {
   position: relative;
@@ -352,9 +374,32 @@ export default {
   background: radial-gradient(circle, rgba(255, 255, 255, 0.18), transparent 70%);
   pointer-events: none;
 }
+.hero::after {
+  content: '';
+  position: absolute;
+  bottom: -80px;
+  left: 30%;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.1), transparent 70%);
+  pointer-events: none;
+}
 .hero-left { position: relative; z-index: 1; }
 .hero-hi { font-size: 23px; font-weight: 700; letter-spacing: 0.5px; }
 .hero-sub { margin-top: 6px; font-size: 13px; opacity: 0.85; }
+.hero-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
 .hero-stats { position: relative; z-index: 1; display: flex; gap: 14px; flex-wrap: wrap; }
 
 /* 通用卡片 */
@@ -364,6 +409,10 @@ export default {
   border: none;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
+.panel-card >>> .el-card__header { border-bottom: 1px solid #f2f4f9; padding: 14px 18px 10px; }
+.panel-card >>> .el-card__body { padding: 16px 18px 18px; }
+.card-header { display: flex; align-items: center; justify-content: space-between; }
+.card-title { font-size: 15px; font-weight: 650; color: #2d3748; }
 .card-title i { margin-right: 6px; }
 .card-sub { font-size: 12px; color: #a0a4ac; margin: 0 0 10px 2px; }
 
@@ -486,7 +535,9 @@ export default {
   gap: 10px;
   padding: 7px 6px;
   border-radius: var(--radius-md);
+  transition: background 0.15s ease;
 }
+.rank-item:hover { background: #f5f7fd; }
 .rank-no {
   flex-shrink: 0;
   width: 22px;
@@ -528,5 +579,13 @@ export default {
 @media (max-width: 992px) {
   .trend-row, .warning-row { grid-template-columns: 1fr; }
   .hero { flex-direction: column; align-items: flex-start; }
+}
+@media (max-width: 600px) {
+  .hero { padding: 18px 16px; }
+  .hero-hi { font-size: 19px; }
+  .hero-stats { gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero, .trend-row, .warning-row, .order-card { animation: none; }
 }
 </style>
