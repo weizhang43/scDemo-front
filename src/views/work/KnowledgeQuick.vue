@@ -7,6 +7,15 @@
           <el-radio-button label="quiz"><i class="el-icon-edit-outline" /> 答题模式</el-radio-button>
         </el-radio-group>
         <el-select
+          v-model="masterFilter"
+          size="small"
+          class="master-filter"
+          placeholder="是否掌握"
+          @change="handleMasterFilterChange"
+        >
+          <el-option v-for="m in MASTER_OPTIONS" :key="m.value" :label="m.label" :value="m.value" />
+        </el-select>
+        <el-select
           v-model="practiceScope"
           size="small"
           class="scope-filter"
@@ -57,7 +66,6 @@
           <div class="question-title">
             <i class="el-icon-reading" /> 题干
             <el-tag v-if="isFavorite" type="danger" size="small" effect="plain" class="favorite-tag">★ 已收藏</el-tag>
-            <el-button v-if="mobile" type="warning" plain size="mini" class="question-ignore action-delete" icon="el-icon-circle-check" circle @click="handleIgnore" title="标记为已掌握" />
           </div>
           <div class="question-meta">
             <span class="meta-item timer-meta"><i class="el-icon-timer" /> 本次用时 <strong>{{ formatElapsedTime(viewDisplaySeconds) }}</strong></span>
@@ -92,10 +100,28 @@
         </el-collapse>
       </div>
 
-      <div v-if="mobile && hasPosition" class="answer-position" :title="'当前 ' + current.index + ' / ' + current.total">
-        <span class="answer-position-current">{{ current.index }}</span>
-        <span class="answer-position-sep">/</span>
-        <span class="answer-position-total">{{ current.total }}</span>
+      <div v-if="mobile && hasPosition" class="answer-position">
+        <template v-if="!positionEditing">
+          <span class="answer-position-current" title="点击题号跳转" @click="startEditPosition">{{ current.index }}</span>
+          <span class="answer-position-sep">/</span>
+          <span class="answer-position-total">{{ current.total }}</span>
+        </template>
+        <template v-else>
+          <input
+            ref="positionInput"
+            v-model.number="positionInputValue"
+            class="position-input"
+            type="number"
+            inputmode="numeric"
+            :min="1"
+            :max="current.total"
+            @keyup.enter="commitPosition"
+            @keyup.esc="cancelPosition"
+            @blur="commitPosition"
+          />
+          <span class="answer-position-sep">/</span>
+          <span class="answer-position-total">{{ current.total }}</span>
+        </template>
       </div>
 
       <div class="actions">
@@ -172,10 +198,18 @@
       </div>
 
       <div v-if="noteInputVisible" class="note-input">
-        <div class="note-editor-wrap">
+        <div v-if="!mobile" class="note-editor-wrap">
           <Toolbar :editor="noteAddEditor" :defaultConfig="noteToolbarConfig" mode="default" class="note-editor-toolbar" />
           <Editor v-model="noteContent" :defaultConfig="noteAddEditorConfig" mode="default" class="note-editor" @onCreated="onNoteAddEditorCreated" />
         </div>
+        <el-input
+          v-else
+          v-model="noteContent"
+          type="textarea"
+          class="note-plain-input"
+          :autosize="{ minRows: 4, maxRows: 12 }"
+          placeholder="请输入笔记内容"
+        />
         <div class="note-input-actions">
           <el-button size="small" @click="closeNoteInput">取消</el-button>
           <el-button type="primary" size="small" :loading="noteSaving" @click="handleSaveNote">保存笔记</el-button>
@@ -202,10 +236,18 @@
           >
             <div class="note-item" :class="{ 'is-important': note.important === 1 }">
               <div v-if="editingNoteId === note.id" class="note-editing">
-                <div class="note-editor-wrap">
+                <div v-if="!mobile" class="note-editor-wrap">
                   <Toolbar :editor="noteEditEditor" :defaultConfig="noteToolbarConfig" mode="default" class="note-editor-toolbar" />
                   <Editor v-model="editingNoteContent" :defaultConfig="noteEditEditorConfig" mode="default" class="note-editor" @onCreated="onNoteEditEditorCreated" />
                 </div>
+                <el-input
+                  v-else
+                  v-model="editingNoteContent"
+                  type="textarea"
+                  class="note-plain-input"
+                  :autosize="{ minRows: 4, maxRows: 12 }"
+                  placeholder="请输入笔记内容"
+                />
                 <div class="note-edit-actions">
                   <el-button size="mini" @click="cancelEditNote">取消</el-button>
                   <el-button type="primary" size="mini" :loading="noteSaving" @click="saveEditNote(note)">保存</el-button>
@@ -269,7 +311,34 @@ function toHtml(text) {
   return `<p>${String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\n/g, '</p><p>')}</p>`;
 }
 
+function htmlToText(html) {
+  if (!html) return '';
+  const div = document.createElement('div');
+  div.innerHTML = String(html)
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*\/\s*(p|div|li|ul|ol|h[1-6]|blockquote|pre|tr)\s*>/gi, '\n');
+  return (div.textContent || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 const NOTE_TOOLBAR_CONFIG = { excludeKeys: ['group-video', 'fullScreen'] };
+
+const SCOPES = [
+  { value: 'all', label: '顺序刷题' },
+  { value: 'random', label: '随机刷题' },
+  { value: 'today', label: '今日已刷题' },
+  { value: 'favorite', label: '只刷收藏题' },
+  { value: 'note', label: '只刷笔记题' },
+  { value: 'important-note', label: '只刷重点笔记题' }
+];
+
+const MASTER_OPTIONS = [
+  { value: 'unmastered', label: '未掌握' },
+  { value: 'mastered', label: '已掌握' },
+  { value: 'all', label: '全部' }
+];
 
 function noteEditorConfig(vm) {
   return {
@@ -309,15 +378,11 @@ export default {
     }
   },
   data() {
+    const savedScope = localStorage.getItem('knowledge-practice-scope');
+    const savedMaster = localStorage.getItem('knowledge-master-filter');
     return {
-      SCOPES: [
-        { value: 'all', label: '顺序刷题' },
-        { value: 'random', label: '随机刷题' },
-        { value: 'favorite', label: '只刷收藏' },
-        { value: 'note', label: '只刷笔记题' },
-        { value: 'important-note', label: '只刷重点笔记题' },
-        { value: 'everything', label: '所有题' }
-      ],
+      SCOPES,
+      MASTER_OPTIONS,
       TYPES: [
         { value: 'favorite', label: '已收藏' },
         { value: 'note', label: '已添加笔记' },
@@ -347,7 +412,8 @@ export default {
       pageTurnClass: '',
       pageTurnTimer: null,
       mode: localStorage.getItem('knowledge-mode') || 'quiz',
-      practiceScope: localStorage.getItem('knowledge-practice-scope') || 'all',
+      practiceScope: SCOPES.some(s => s.value === savedScope) ? savedScope : 'all',
+      masterFilter: MASTER_OPTIONS.some(m => m.value === savedMaster) ? savedMaster : 'unmastered',
       filterType: '',
       filterTag: null,
       searchKeyword: '',
@@ -403,11 +469,6 @@ export default {
         && Number.isInteger(this.current.index)
         && Number.isInteger(this.current.total)
         && this.current.total > 0;
-    },
-    positionPercent() {
-      if (!this.hasPosition) return 0;
-      const i = Math.max(1, Math.min(this.current.total, this.current.index));
-      return Math.round((i / this.current.total) * 100);
     }
   },
   created() {
@@ -448,7 +509,7 @@ export default {
         this.fetchNext();
         return;
       }
-      getKnowledgeById(savedId, this.activeFilterType()).then(res => {
+      getKnowledgeById(savedId, this.activeFilterType(), this.masterFilter).then(res => {
         if (res.daoResult) {
           this.applyCurrent(res.daoResult);
         } else {
@@ -534,7 +595,7 @@ export default {
         cb([]);
         return;
       }
-      searchKnowledge(keyword.trim(), this.filterTag, this.activeFilterType())
+      searchKnowledge(keyword.trim(), this.filterTag, this.activeFilterType(), this.masterFilter)
         .then(res => {
           const list = (res.dataList || []).map(k => ({ id: k.id, label: plainText(k.question) }));
           cb(list);
@@ -543,7 +604,7 @@ export default {
     },
     handleSearchSelect(item) {
       if (!item.id) return;
-      getKnowledgeById(item.id, this.activeFilterType()).then(res => {
+      getKnowledgeById(item.id, this.activeFilterType(), this.masterFilter).then(res => {
         if (res.daoResult) {
           this.loading = true;
           this.applyCurrent(res.daoResult);
@@ -559,28 +620,24 @@ export default {
     },
     fetchRandom() {
       this.loading = true;
-      return getRandomKnowledge(this.filterTag, this.activeFilterType())
+      return getRandomKnowledge(this.filterTag, this.activeFilterType(), this.masterFilter)
         .then(res => {
           this.applyCurrent(res.daoResult);
         })
         .finally(() => { this.loading = false; });
     },
     activeFilterType() {
-      if (this.practiceScope === 'favorite' || this.practiceScope === 'note' || this.practiceScope === 'important-note') {
+      if (['favorite', 'note', 'important-note', 'today'].includes(this.practiceScope)) {
         return this.practiceScope;
-      }
-      if (this.practiceScope === 'everything') {
-        return 'all';
       }
       return this.filterType;
     },
     fetch(api, currentId, tag, type, direction) {
       this.loading = true;
-      const prevId = this.current ? this.current.id : null;
-      return api(currentId, tag, type)
+      return api(currentId, tag, type, this.masterFilter)
         .then(res => {
           const next = res.daoResult;
-          this.notifyLoop(prevId, next, direction);
+          if (currentId) this.notifyLoop(currentId, next, direction);
           this.applyCurrent(next);
         })
         .finally(() => { this.loading = false; });
@@ -615,12 +672,18 @@ export default {
       }
       this.fetchNext();
     },
+    handleMasterFilterChange(value) {
+      localStorage.setItem('knowledge-master-filter', value);
+      this.fetchNext();
+    },
     handleTagFilterChange() {
       this.fetchNext();
     },
     applyCurrent(knowledge) {
       this.flushViewDuration();
       this.current = knowledge || null;
+      this.positionEditing = false;
+      this.positionInputValue = '';
       this.answerVisible = this.mode === 'recite';
       this.answerPanel = this.mode === 'recite' ? ['answer'] : [];
       this.notes = [];
@@ -636,8 +699,8 @@ export default {
       if (this.current) {
         localStorage.setItem('knowledge-current-id', this.current.id);
         this.fetchNotes();
-        const type = this.activeFilterType();
-        if (type !== 'ignored' && type !== 'all') {
+        // 已掌握（逻辑删除）的题后端 view 接口会拒绝，跳过查看计数
+        if (this.current.delFlag !== 1) {
           this.recordView();
         }
         this.startViewTimer();
@@ -789,7 +852,10 @@ export default {
       });
     },
     handleIgnore() {
-      this.$confirm('确认标记为已掌握？标记后不再显示。', '提示', { type: 'success' })
+      this.$confirm('确认标记为已掌握？标记后不再显示。', '提示', {
+        type: 'success',
+        customClass: 'knowledge-confirm knowledge-confirm--success'
+      })
         .then(() => ignoreKnowledge(this.current.id))
         .then(() => {
           this.$message.success('已标记为已掌握');
@@ -847,11 +913,13 @@ export default {
       });
     },
     handleSaveNote() {
-      const content = (this.noteContent || '').trim();
-      if (!plainText(content)) {
+      const raw = (this.noteContent || '').trim();
+      if (!plainText(raw)) {
         this.$message.warning('请输入笔记内容');
         return;
       }
+      // 手机端纯文本输入，保存前转成 HTML，与桌面富文本笔记格式一致
+      const content = this.mobile ? toHtml(raw) : raw;
       this.noteSaving = true;
       addKnowledgeNote(this.current.id, content)
         .then(() => {
@@ -936,7 +1004,7 @@ export default {
       }
       if (this.loading) return;
       this.loading = true;
-      getKnowledgeByIndex(target, this.filterTag, this.activeFilterType())
+      getKnowledgeByIndex(target, this.filterTag, this.activeFilterType(), this.masterFilter)
         .then(res => {
           if (res.daoResult) {
             this.applyCurrent(res.daoResult);
@@ -947,8 +1015,10 @@ export default {
     startEditNote(note) {
       this.cancelEditNote();
       this.editingNoteId = note.id;
-      // 旧的纯文本笔记转成 HTML 以便编辑器回填
-      this.editingNoteContent = /<[a-z][\s\S]*>/i.test(note.content || '') ? note.content : toHtml(note.content);
+      // 手机端用纯文本回填；桌面端把旧的纯文本笔记转成 HTML 以便编辑器回填
+      this.editingNoteContent = this.mobile
+        ? htmlToText(note.content)
+        : (/<[a-z][\s\S]*>/i.test(note.content || '') ? note.content : toHtml(note.content));
     },
     cancelEditNote() {
       this.editingNoteId = null;
@@ -958,11 +1028,12 @@ export default {
       });
     },
     saveEditNote(note) {
-      const content = (this.editingNoteContent || '').trim();
-      if (!plainText(content)) {
+      const raw = (this.editingNoteContent || '').trim();
+      if (!plainText(raw)) {
         this.$message.warning('请输入笔记内容');
         return;
       }
+      const content = this.mobile ? toHtml(raw) : raw;
       this.noteSaving = true;
       updateKnowledgeNote(note.id, { content })
         .then(() => {
@@ -982,7 +1053,7 @@ export default {
     deleteNote(note) {
       this.$confirm('确认删除这条笔记？', '删除笔记', {
         type: 'warning',
-        customClass: this.mobile ? 'knowledge-delete-confirm knowledge-delete-confirm-mobile' : 'knowledge-delete-confirm'
+        customClass: 'knowledge-confirm knowledge-confirm--danger'
       })
         .then(() => deleteKnowledgeNote(note.id))
         .then(() => {
@@ -1029,6 +1100,7 @@ export default {
 .toolbar-left { display: flex; align-items: center; gap: 12px; }
 .tag-filter { width: 170px; }
 .scope-filter { width: 120px; }
+.master-filter { width: 100px; }
 .type-filter { width: 130px; }
 .tag-corner {
   position: absolute;
@@ -1370,9 +1442,14 @@ export default {
     text-overflow: ellipsis;
   }
   .knowledge-pane-mobile .scope-filter,
+  .knowledge-pane-mobile .master-filter {
+    width: 100%;
+    min-width: 0;
+  }
   .knowledge-pane-mobile .tag-filter {
     width: 100%;
     min-width: 0;
+    grid-column: 1 / -1;
   }
   .knowledge-pane-mobile .search-input {
     width: 100%;
@@ -1446,12 +1523,6 @@ export default {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .knowledge-pane-mobile .question-title .question-ignore {
-    flex: 0 0 30px;
-    width: 30px;
-    height: 30px;
-    margin-left: auto;
   }
   .knowledge-pane-mobile .question.has-tag .question-header {
     padding-top: 10px;
@@ -1561,6 +1632,20 @@ export default {
     font-size: 16px;
     font-weight: 700;
     letter-spacing: 0.5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .knowledge-pane-mobile .answer-position-current:active {
+    background: rgba(102, 126, 234, 0.14);
+  }
+  .knowledge-pane-mobile .answer-position .position-input {
+    width: 64px;
+    padding: 1px 4px;
+    font-size: 15px;
   }
   .knowledge-pane-mobile .answer-position-sep {
     color: rgba(102, 126, 234, 0.55);
@@ -1639,16 +1724,6 @@ export default {
     margin-left: 0;
     padding-left: 6px;
     padding-right: 6px;
-  }
-  .knowledge-pane-mobile .question-ignore {
-    margin-left: auto;
-    color: #67c23a;
-    border-color: rgba(103, 194, 58, 0.3);
-    background: #fff;
-    box-shadow: 0 1px 4px rgba(103, 194, 58, 0.12);
-  }
-  .knowledge-pane-mobile .question-ignore:hover {
-    background: rgba(103, 194, 58, 0.06);
   }
   .knowledge-pane-mobile .action-group-nav {
     display: grid;
@@ -1824,89 +1899,102 @@ export default {
 </style>
 
 <style>
-.knowledge-delete-confirm {
+.knowledge-confirm {
   width: 420px;
   max-width: calc(100vw - 32px);
   padding-bottom: 16px;
   border-radius: 12px;
   overflow: hidden;
 }
-.knowledge-delete-confirm .el-message-box__header {
+.knowledge-confirm .el-message-box__header {
   padding: 18px 20px 8px;
 }
-.knowledge-delete-confirm .el-message-box__title {
+.knowledge-confirm .el-message-box__title {
   color: #303133;
   font-size: 16px;
   font-weight: 600;
 }
-.knowledge-delete-confirm .el-message-box__content {
+.knowledge-confirm .el-message-box__content {
   padding: 12px 20px 8px;
 }
-.knowledge-delete-confirm .el-message-box__status {
+.knowledge-confirm .el-message-box__status {
   top: 14px;
   color: #e6a23c;
 }
-.knowledge-delete-confirm .el-message-box__message {
+.knowledge-confirm .el-message-box__message {
   color: #606266;
   font-size: 14px;
   line-height: 1.7;
 }
-.knowledge-delete-confirm .el-message-box__btns {
+.knowledge-confirm .el-message-box__btns {
   display: flex;
   gap: 10px;
   padding: 12px 20px 0;
 }
-.knowledge-delete-confirm .el-message-box__btns .el-button {
+.knowledge-confirm .el-message-box__btns .el-button {
   flex: 1;
   min-width: 0;
   margin-left: 0;
   min-height: 36px;
   border-radius: 6px;
 }
-.knowledge-delete-confirm .el-message-box__btns .el-button--primary {
+.knowledge-confirm--danger .el-button--primary {
   order: 2;
   background-color: #f56c6c;
   border-color: #f56c6c;
 }
-.knowledge-delete-confirm .el-message-box__btns .el-button--primary:hover,
-.knowledge-delete-confirm .el-message-box__btns .el-button--primary:focus {
+.knowledge-confirm--danger .el-button--primary:hover,
+.knowledge-confirm--danger .el-button--primary:focus {
   background-color: #f78989;
   border-color: #f78989;
 }
+.knowledge-confirm--success .el-message-box__status {
+  color: #67c23a;
+}
+.knowledge-confirm--success .el-button--primary {
+  order: 2;
+  background-color: #67c23a;
+  border-color: #67c23a;
+}
+.knowledge-confirm--success .el-button--primary:hover,
+.knowledge-confirm--success .el-button--primary:focus {
+  background-color: #85ce61;
+  border-color: #85ce61;
+}
 
 @media (max-width: 768px) {
-  .knowledge-delete-confirm-mobile {
+  .knowledge-confirm {
     width: calc(100vw - 32px);
     max-width: 360px;
     margin-top: 0 !important;
-    padding-bottom: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
     border-radius: 14px;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__header {
+  .knowledge-confirm .el-message-box__header {
     padding: 18px 18px 6px;
     text-align: center;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__title {
+  .knowledge-confirm .el-message-box__title {
     font-size: 16px;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__content {
+  .knowledge-confirm .el-message-box__content {
     padding: 10px 20px 8px;
     text-align: center;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__status {
+  .knowledge-confirm .el-message-box__status {
     position: static;
     display: block;
     margin: 0 auto 8px;
     transform: none;
     font-size: 28px;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__message {
+  .knowledge-confirm .el-message-box__message {
     font-size: 14px;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__btns {
+  .knowledge-confirm .el-message-box__btns {
     padding: 12px 18px 0;
   }
-  .knowledge-delete-confirm-mobile .el-message-box__btns .el-button {
+  .knowledge-confirm .el-message-box__btns .el-button {
     min-height: 40px;
     font-size: 14px;
   }

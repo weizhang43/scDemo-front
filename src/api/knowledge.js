@@ -53,30 +53,30 @@ export function addKnowledge(data) {
   });
 }
 
-// 下一题，currentId 为当前题 id，首次不传；tag 为标签筛选；type 为类型筛选
-export function getNextKnowledge(currentId, tag, type) {
+// 下一题，currentId 为当前题 id，首次不传；tag 为标签筛选；type 为范围筛选；mastered 为掌握状态筛选
+export function getNextKnowledge(currentId, tag, type, mastered) {
   return request({
     url: '/user/knowledge/next',
     method: 'get',
-    params: { currentId, tag, type }
+    params: { currentId, tag, type, mastered }
   });
 }
 
-// 按关键字搜索题干（自动补全），tag 为标签筛选；type 为类型筛选
-export function searchKnowledge(keyword, tag, type) {
+// 按关键字搜索题干（自动补全）；tag/type/mastered 语义同 getNextKnowledge
+export function searchKnowledge(keyword, tag, type, mastered) {
   return request({
     url: '/user/knowledge/search',
     method: 'get',
-    params: { keyword, tag, type }
+    params: { keyword, tag, type, mastered }
   });
 }
 
-// 按 id 取题，用于恢复上次浏览位置
-export function getKnowledgeById(id, type) {
+// 按 id 取题，用于恢复上次浏览位置；mastered 语义同 getNextKnowledge
+export function getKnowledgeById(id, type, mastered) {
   return request({
     url: `/user/knowledge/${id}`,
     method: 'get',
-    params: { type }
+    params: { type, mastered }
   });
 }
 
@@ -89,30 +89,30 @@ export function getKnowledgeByTag(tag, metric) {
   });
 }
 
-// 上一题，currentId 为当前题 id；tag 为标签筛选；type 为类型筛选
-export function getPrevKnowledge(currentId, tag, type) {
+// 上一题，currentId 为当前题 id；tag/type/mastered 语义同 getNextKnowledge
+export function getPrevKnowledge(currentId, tag, type, mastered) {
   return request({
     url: '/user/knowledge/prev',
     method: 'get',
-    params: { currentId, tag, type }
+    params: { currentId, tag, type, mastered }
   });
 }
 
-// 随机一题，tag 为标签筛选；type 为类型筛选
-export function getRandomKnowledge(tag, type) {
+// 随机一题，tag/type/mastered 语义同 getNextKnowledge
+export function getRandomKnowledge(tag, type, mastered) {
   return request({
     url: '/user/knowledge/random',
     method: 'get',
-    params: { tag, type }
+    params: { tag, type, mastered }
   });
 }
 
-// 按题号跳转（在当前筛选范围内的序号，从 1 开始）
-export function getKnowledgeByIndex(index, tag, type) {
+// 按题号跳转（在当前筛选范围内的序号，从 1 开始）；tag/type/mastered 语义同 getNextKnowledge
+export function getKnowledgeByIndex(index, tag, type, mastered) {
   return request({
     url: '/user/knowledge/byIndex',
     method: 'get',
-    params: { index, tag, type }
+    params: { index, tag, type, mastered }
   });
 }
 
