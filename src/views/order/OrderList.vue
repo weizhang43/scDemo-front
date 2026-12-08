@@ -175,6 +175,7 @@ export default {
       },
       exporting: false,
       remindingId: null,
+      cancellingId: null,
       shipDialogVisible: false,
       shipSubmitting: false,
       shipForm: {
@@ -265,18 +266,6 @@ export default {
     },
     indexMethod(index) {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
-    },
-    handleRemindPay(row) {
-      if (this.remindingId) return;
-      this.remindingId = row.oid;
-      remindPay(row.oid)
-        .then(() => {
-          this.$message.success('提醒已发送');
-        })
-        .catch(() => {})
-        .finally(() => {
-          this.remindingId = null;
-        });
     },
     goDetail(id) {
       this.$router.push(`/order/${id}`);

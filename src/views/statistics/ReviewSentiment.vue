@@ -11,6 +11,11 @@
         </div>
       </div>
 
+      <el-empty v-if="error && !loading" description="分析数据加载失败">
+        <el-button type="primary" icon="el-icon-refresh" @click="loadData">重新加载</el-button>
+      </el-empty>
+
+      <template v-else>
       <el-row :gutter="16" class="metric-row">
         <el-col :xs="12" :sm="6">
           <div class="metric-card metric-card--total">
@@ -63,17 +68,14 @@
         </el-table-column>
         <el-table-column prop="content" label="内容" min-width="280" align="left" show-overflow-tooltip />
       </el-table>
+      </template>
     </el-card>
   </div>
 </template>
 
 <script>
-import request from '../../utils/request';
-import * as echarts from 'echarts';
-
-export function getReviewSentiment() {
-  return request({ url: '/order/ai/review-sentiment', method: 'get' });
-}
+import echarts from './echarts';
+import { getReviewSentiment } from '../../api/statistics';
 
 const LABEL_TEXT = { positive: '好评', negative: '差评', neutral: '中性' };
 
@@ -82,8 +84,12 @@ export default {
   data() {
     return {
       loading: false,
+      error: false,
       data: {},
-      chart: null
+      chart: null,
+      loadRequest: 0,
+      pageActive: true,
+      hasDeactivated: false
     };
   },
   computed: {
@@ -104,11 +110,28 @@ export default {
       return Math.round(((this.data.neutral || 0) * 100) / total);
     }
   },
-  mounted() {
+  created() {
     this.loadData();
+  },
+  mounted() {
     window.addEventListener('resize', this.handleResize);
   },
+  activated() {
+    if (!this.hasDeactivated) return;
+    this.pageActive = true;
+    window.addEventListener('resize', this.handleResize);
+    this.loadData();
+    this.$nextTick(this.handleResize);
+  },
+  deactivated() {
+    this.hasDeactivated = true;
+    this.pageActive = false;
+    this.loadRequest += 1;
+    window.removeEventListener('resize', this.handleResize);
+  },
   beforeDestroy() {
+    this.pageActive = false;
+    this.loadRequest += 1;
     window.removeEventListener('resize', this.handleResize);
     if (this.chart) this.chart.dispose();
   },
@@ -122,13 +145,23 @@ export default {
     handleResize() { if (this.chart) this.chart.resize(); },
     loadData() {
       this.loading = true;
+      this.error = false;
+      const request = ++this.loadRequest;
       getReviewSentiment()
         .then(res => {
+          if (!this.pageActive || request !== this.loadRequest) return;
           this.data = (res && res.daoResult) || {};
           this.$nextTick(this.renderChart);
         })
-        .catch(() => {})
-        .finally(() => { this.loading = false; });
+        .catch(() => {
+          if (!this.pageActive || request !== this.loadRequest) return;
+          this.error = true;
+          this.data = {};
+          if (this.chart) this.chart.clear();
+        })
+        .finally(() => {
+          if (this.pageActive && request === this.loadRequest) this.loading = false;
+        });
     },
     renderChart() {
       if (!this.$refs.chart) return;

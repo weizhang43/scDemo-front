@@ -7,6 +7,7 @@
           <span class="header-meta">共 {{ rows.length }} 种商品</span>
         </div>
         <div class="header-actions">
+          <el-button v-if="unavailableCount" type="warning" plain icon="el-icon-delete" class="toolbar-action" @click="clearUnavailable">清理失效商品({{ unavailableCount }})</el-button>
           <el-button type="default" plain icon="el-icon-goods" class="toolbar-action" @click="goGallery">继续购物</el-button>
           <el-button type="default" plain icon="el-icon-refresh" class="toolbar-action" @click="fetchList">刷新</el-button>
         </div>
@@ -83,6 +84,7 @@
           </el-table-column>
           <el-table-column label="操作" width="116">
             <template slot-scope="scope">
+              <el-button type="default" plain size="mini" icon="el-icon-star-off" class="table-action" :loading="favId === scope.row.pId" @click="moveToFavorite(scope.row)">收藏</el-button>
               <el-button type="danger" plain size="mini" icon="el-icon-delete" class="table-action--danger action-delete" @click="handleDelete(scope.row)">删除</el-button>
             </template>
           </el-table-column>
@@ -173,6 +175,7 @@
 
 <script>
 import { getCartList, updateCartQuantity, deleteCartItem, batchDeleteCart } from '../../api/cart';
+import { favoriteProduct } from '../../api/product';
 import { getMyAddressList } from '../../api/address';
 import { placeOrderV2 } from '../../api/order';
 import { getRecommendProducts } from '../../api/product';
@@ -190,6 +193,9 @@ export default {
       coupon: null,
       loading: false,
       submitting: false,
+      deleting: false,
+      favId: null,
+      quantityTimers: {},
       recommends: []
     };
   },
@@ -210,6 +216,9 @@ export default {
       const off = this.coupon ? this.coupon.couponAmount : 0;
       return Math.max(total - off, 0).toFixed(2);
     },
+    unavailableCount() {
+      return this.rows.filter(r => !r.available).length;
+    },
     canCheckout() {
       return this.selectedRows.length > 0 && !!this.addressId && !this.submitting;
     },
@@ -222,17 +231,27 @@ export default {
   created() {
     this.fetchList();
     this.loadAddresses();
-    this.loadRecommends();
+  },
+  beforeDestroy() {
+    Object.keys(this.quantityTimers).forEach(k => clearTimeout(this.quantityTimers[k]));
+    this.quantityTimers = {};
   },
   methods: {
     fetchList() {
       this.loading = true;
+      // 回源后按 id 恢复勾选，避免数量调整/操作失败让用户重新勾选一遍
+      const selectedIds = this.selectedRows.map(r => String(r.id));
       getCartList()
         .then(res => {
           this.rows = res.dataList || [];
-          this.selectedRows = [];
+          const selectedSet = new Set(selectedIds);
+          this.selectedRows = this.rows.filter(
+            r => selectedSet.has(String(r.id)) && this.rowSelectable(r)
+          );
           // 顺手校准角标，每次进入列表都免费同步一次
           this.$store.commit('SET_CART_COUNT', this.rows.length);
+          // 推荐依赖最新 rows 过滤已购商品，放到列表到位之后，避免并发竞态
+          this.loadRecommends();
         })
         .catch(() => {})
         .finally(() => {
@@ -286,15 +305,55 @@ export default {
       this.coupon = c;
     },
     handleQuantityChange(row) {
-      updateCartQuantity({ pId: row.pId, quantity: row.quantity })
-        .then(res => {
-          const r = res.daoResult || {};
-          // 服务端对最终数量有决定权
-          if (r.quantity != null) row.quantity = r.quantity;
-          if (r.capped) this.$message.warning(`已达该商品可购上限 ${r.quantity} 件`);
+      // 防抖 + 版本号：快速连调只发最后一次，旧响应乱序到达也不覆盖新值
+      const key = row.pId;
+      if (this.quantityTimers[key]) clearTimeout(this.quantityTimers[key]);
+      this.quantityTimers[key] = setTimeout(() => {
+        delete this.quantityTimers[key];
+        const qty = row.quantity;
+        const version = (row._qtyVersion || 0) + 1;
+        row._qtyVersion = version;
+        updateCartQuantity({ pId: row.pId, quantity: qty })
+          .then(res => {
+            if (row._qtyVersion !== version) return;
+            const r = res.daoResult || {};
+            // 服务端对最终数量有决定权
+            if (r.quantity != null) row.quantity = r.quantity;
+            if (r.capped) this.$message.warning(`已达该商品可购上限 ${r.quantity} 件`);
+          })
+          // 失败就回源，不让界面撒谎
+          .catch(() => {
+            if (row._qtyVersion === version) this.fetchList();
+          });
+      }, 350);
+    },
+    moveToFavorite(row) {
+      if (this.favId !== null) return;
+      this.favId = row.pId;
+      favoriteProduct(row.pId)
+        .then(() => this.$message.success(`已将「${row.pName || '商品'}」加入收藏`))
+        .catch(() => {})
+        .finally(() => { this.favId = null; });
+    },
+    clearUnavailable() {
+      if (this.deleting) return;
+      const pIds = this.rows.filter(r => !r.available).map(r => r.pId);
+      if (!pIds.length) return;
+      this.$confirm(`确认清理 ${pIds.length} 件失效商品吗？`, '提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      })
+        .then(() => {
+          this.deleting = true;
+          return batchDeleteCart(pIds);
         })
-        // 失败就回源，不让界面撒谎
-        .catch(() => this.fetchList());
+        .then(() => {
+          this.$message.success('已清理失效商品');
+          this.fetchList();
+        })
+        .catch(() => {})
+        .finally(() => { this.deleting = false; });
     },
     clampQuantity(row) {
       row.quantity = row.stock;
@@ -303,32 +362,41 @@ export default {
         .catch(() => this.fetchList());
     },
     handleDelete(row) {
+      if (this.deleting) return;
       this.$confirm('确认从购物车中删除该商品吗？', '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-        .then(() => deleteCartItem(row.pId))
+        .then(() => {
+          this.deleting = true;
+          return deleteCartItem(row.pId);
+        })
         .then(() => {
           this.$message.success('已删除');
           this.fetchList();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.deleting = false; });
     },
     handleBatchDelete() {
-      if (!this.selectedRows.length) return;
+      if (this.deleting || !this.selectedRows.length) return;
       const pIds = this.selectedRows.map(r => r.pId);
       this.$confirm(`确认删除所选 ${pIds.length} 种商品吗？`, '提示', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-        .then(() => batchDeleteCart(pIds))
+        .then(() => {
+          this.deleting = true;
+          return batchDeleteCart(pIds);
+        })
         .then(() => {
           this.$message.success('已删除');
           this.fetchList();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.deleting = false; });
     },
     /**
      * 结算：把勾选行拼成一次 placeOrderV2（多商品落进同一张订单），成功后清车并跳支付页。
@@ -346,7 +414,8 @@ export default {
       }
       const bad = this.selectedRows.filter(r => !r.available || r.exceedStock);
       if (bad.length) {
-        this.$message.warning('存在不可购买的商品，请调整后再结算');
+        const names = bad.map(r => r.pName || ('商品 #' + r.pId)).join('、');
+        this.$message.warning(`以下商品不可购买：${names}，请调整后再结算`);
         return;
       }
 
@@ -354,6 +423,7 @@ export default {
       this.submitting = true;
       placeOrderV2({
         orderStatus: 0,
+        addressId: this.addressId,
         couponId: this.coupon ? this.coupon.couponId : null,
         expectedPayAmount: this.coupon ? Number(this.payTotal) : null,
         items: this.selectedRows.map(r => ({

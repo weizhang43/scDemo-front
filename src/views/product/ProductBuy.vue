@@ -169,10 +169,11 @@ export default {
       quantity: 1,
       coupon: null,
       loading: false,
-      submitting: false,
-      addingCart: false,
-      isFaved: false,
-      recommends: []
+    submitting: false,
+    addingCart: false,
+    favSubmitting: false,
+    isFaved: false,
+    recommends: []
     };
   },
   computed: {
@@ -184,10 +185,11 @@ export default {
       return stock == null || stock < 0 ? 0 : Number(stock);
     },
     canBuy() {
-      return !!this.product && !this.soldOut && this.product.isExpired !== 1;
+      return !!this.product && !this.soldOut && this.product.isExpired !== 1 && this.product.status !== 0;
     },
     disabledReason() {
       if (!this.product) return '';
+      if (this.product.status === 0) return '该商品已下架';
       if (this.soldOut) return '该商品已售罄';
       if (this.product.isExpired === 1) return '该商品已过期，无法下单';
       return '';
@@ -219,6 +221,7 @@ export default {
         this.quantity = 1;
         this.coupon = null;
         this.fetchProduct();
+        this.loadAddresses();
         this.loadFavoriteStatus();
         this.recordFootprint();
         this.loadRecommends();
@@ -242,13 +245,14 @@ export default {
     },
     toggleFavorite() {
       const id = this.$route.params.id;
-      if (!id) return;
+      if (!id || this.favSubmitting) return;
+      this.favSubmitting = true;
       const action = this.isFaved ? unfavoriteProduct(id) : favoriteProduct(id);
       action.then(() => {
         this.isFaved = !this.isFaved;
         this.$message.success(this.isFaved ? '已加入收藏' : '已取消收藏');
         this.loadRecommends();
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => { this.favSubmitting = false; });
     },
     recordFootprint() {
       const id = this.$route.params.id;
@@ -312,6 +316,10 @@ export default {
       this.coupon = c;
     },
     handleSubmit() {
+      if (!this.canBuy) {
+        this.$message.warning(this.disabledReason || '该商品暂不可购买');
+        return;
+      }
       if (!this.addressId) {
         this.$message.warning('请选择收货地址');
         return;
@@ -324,14 +332,22 @@ export default {
         this.$message.warning(`下单数量不能大于库存（${this.maxQuantity}）`);
         return;
       }
-      this.submitting = true;
-      placeOrderV2({
-        addressId: this.addressId,
-        orderStatus: 0,
-        couponId: this.coupon ? this.coupon.couponId : null,
-        expectedPayAmount: this.coupon ? Number(this.payAmount) : null,
-        items: [{ pId: this.product.pId, quantity: this.quantity, expectedPrice: this.unitPrice }]
-      })
+      if (this.submitting) return;
+      this.$confirm(
+        `确认下单「${this.product.pName}」× ${this.quantity}，应付 ¥${this.payAmount}？`,
+        '下单确认',
+        { confirmButtonText: '确认下单', cancelButtonText: '再想想', type: 'info' }
+      )
+        .then(() => {
+          this.submitting = true;
+          return placeOrderV2({
+            addressId: this.addressId,
+            orderStatus: 0,
+            couponId: this.coupon ? this.coupon.couponId : null,
+            expectedPayAmount: this.coupon ? Number(this.payAmount) : null,
+            items: [{ pId: this.product.pId, quantity: this.quantity, expectedPrice: this.unitPrice }]
+          });
+        })
         // 订单落在待支付态，主键从 daoResult.oid 取（Jackson 把 getOId() 序列化成 oid）
         .then(res => {
           const oid = (res && res.daoResult && res.daoResult.oid) || null;
@@ -344,7 +360,10 @@ export default {
           this.quantity = 1;
           this.fetchProduct();
         })
-        .catch(() => {})
+        .catch(err => {
+          // 用户点"再想想"取消确认时 err 为 'cancel'，不应回源；业务/网络失败才回源刷新价格库存
+          if (err !== 'cancel' && err !== 'close') this.fetchProduct();
+        })
         .finally(() => {
           this.submitting = false;
         });

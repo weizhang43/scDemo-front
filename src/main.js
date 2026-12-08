@@ -11,9 +11,12 @@ import App from './App.vue';
 import router from './router';
 import store from './store';
 import { getUser, getPerms, onSessionEvent } from './utils/auth';
+import confirm from './utils/confirm';
 
 Vue.use(ElementUI, { size: 'small' });
 Vue.config.productionTip = false;
+// 统一确认弹窗：页面上用 this.$confirmx.confirmDelete() / confirmAction() / confirmDanger()
+Vue.prototype.$confirmx = confirm;
 
 onSessionEvent(event => {
   if (event.type === 'logout') {

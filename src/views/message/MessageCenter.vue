@@ -103,7 +103,9 @@ export default {
         { name: 'unread', label: '未读消息' }
       ],
       tableData: [],
-      pagination: { pageNum: 1, pageSize: 10, total: 0 }
+      pagination: { pageNum: 1, pageSize: 10, total: 0 },
+      hasDeactivated: false,
+      loadRequest: 0
     };
   },
   computed: {
@@ -111,7 +113,11 @@ export default {
     userType() { return this.$store.getters.userType; }
   },
   activated() {
+    if (!this.hasDeactivated) return;
     this.loadData();
+  },
+  deactivated() {
+    this.hasDeactivated = true;
   },
   created() {
     this.loadData();
@@ -130,17 +136,23 @@ export default {
     },
     loadData() {
       this.loading = true;
+      const request = ++this.loadRequest;
       const params = {
         pageNum: this.pagination.pageNum,
         pageSize: this.pagination.pageSize
       };
       if (this.activeTab === 'unread') params.isRead = 0;
       getMessagePage(params).then(res => {
-        const page = (res && res.daoResult) || {};
+        if (request !== this.loadRequest) return;
+        const page = (res && res.dataList && res.dataList[0]) || {};
         this.tableData = page.records || [];
         this.pagination.total = Number(page.total) || 0;
+      }).catch(() => {
+        if (request !== this.loadRequest) return;
+        this.tableData = [];
+        this.pagination.total = 0;
       }).finally(() => {
-        this.loading = false;
+        if (request === this.loadRequest) this.loading = false;
       });
     },
     openMessage(row) {

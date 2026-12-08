@@ -197,7 +197,8 @@ export default {
       loadingOrders: false,
       loadingRank: false,
       now: Date.now(),
-      chart: null
+      chart: null,
+      hasDeactivated: false
     };
   },
   computed: {
@@ -211,6 +212,14 @@ export default {
   },
   mounted() {
     window.addEventListener('resize', this.resizeChart);
+  },
+  activated() {
+    if (!this.hasDeactivated) return;
+    this.fetchAll();
+    this.$nextTick(this.resizeChart);
+  },
+  deactivated() {
+    this.hasDeactivated = true;
   },
   beforeDestroy() {
     window.removeEventListener('resize', this.resizeChart);

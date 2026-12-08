@@ -4,7 +4,7 @@
       <div slot="header" class="card-header">
         <div class="header-left">
           <span class="card-title">限时秒杀</span>
-          <span class="header-meta">{{ activeTab === 'my' ? '我参与的 ' + myTotal + ' 场' : '共 ' + list.length + ' 场' }}</span>
+          <span class="header-meta">{{ headerMeta }}</span>
         </div>
         <div class="header-actions">
           <el-button type="default" plain icon="el-icon-refresh" class="toolbar-action" @click="fetchData">刷新</el-button>
@@ -72,6 +72,9 @@
           empty-text="还没有秒杀记录，快去抢购吧">
           <el-table-column type="index" label="序号" width="70" align="center" :index="myIndexMethod" />
           <el-table-column label="商品" min-width="200" align="left">
+            <template slot-scope="scope">{{ scope.row.pName || scope.row.productName || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="下单人" width="120" align="center">
             <template slot-scope="scope">{{ scope.row.addPerson || '-' }}</template>
           </el-table-column>
           <el-table-column label="订单编号" min-width="180">
@@ -129,7 +132,7 @@
 </template>
 
 <script>
-import { activeSeckillList, getMySeckillRecords } from '../../api/seckill';
+import { activeSeckillList, historySeckillList, getMySeckillRecords } from '../../api/seckill';
 import { seckill, seckillResult } from '../../api/order';
 import { getMyAddressList } from '../../api/address';
 import { formatTime } from '../../utils/format';
@@ -146,6 +149,9 @@ export default {
   data() {
     return {
       list: [],
+      historyList: [],
+      historyLoading: false,
+      historyLoaded: false,
       loading: false,
       now: Date.now(),
       tickTimer: null,
@@ -175,15 +181,17 @@ export default {
     };
   },
   computed: {
+    headerMeta() {
+      if (this.activeTab === 'my') return '我参与的 ' + this.myTotal + ' 场';
+      if (this.activeTab === 'history') return '共 ' + this.historyList.length + ' 场';
+      return '共 ' + this.list.length + ' 场';
+    },
     filteredList() {
       if (this.activeTab === 'running') {
         return this.list.filter(item => this.isRunning(item));
       }
       if (this.activeTab === 'history') {
-        return this.list.filter(item => {
-          const phase = this.phaseOf(item);
-          return phase.key === 'ended';
-        });
+        return this.historyList;
       }
       return this.list;
     }
@@ -244,6 +252,25 @@ export default {
     },
     handleTabChange(tab) {
       if (tab.name === 'my' && !this.myRecords.length) this.loadMyRecords();
+      if (tab.name === 'history' && !this.historyLoaded) this.loadHistory();
+    },
+    loadHistory() {
+      this.historyLoading = true;
+      const request = ++this.dataRequest;
+      historySeckillList()
+        .then(res => {
+          this.historyLoaded = true;
+          if (this.pageActive && request === this.dataRequest) {
+            this.historyList = res.dataList || [];
+          }
+        })
+        .catch(() => {
+          this.historyLoaded = true;
+          if (this.pageActive && request === this.dataRequest) this.historyList = [];
+        })
+        .finally(() => {
+          if (this.pageActive && request === this.dataRequest) this.historyLoading = false;
+        });
     },
     loadMyRecords() {
       this.myLoading = true;
@@ -332,6 +359,7 @@ export default {
       if (!this.addressList.length) this.loadAddresses();
     },
     submitGrab() {
+      if (this.grabbing) return;
       if (!this.addressId) {
         this.$message.warning('请选择收货地址');
         return;

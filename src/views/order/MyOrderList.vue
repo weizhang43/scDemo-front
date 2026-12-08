@@ -98,7 +98,7 @@
               {{ statusText(scope.row.orderStatus) }}
             </el-tag>
             <div v-if="scope.row.orderStatus == 0 && expireMap[scope.row.oid]" class="pay-countdown">
-              <countdown-text :expire-time="expireMap[scope.row.oid]" expired-text="即将取消" />
+              <countdown-text :expire-time="expireMap[scope.row.oid]" expired-text="即将取消" @expired="onOrderExpired" />
             </div>
             <div v-if="afterSaleTag(scope.row)" class="aftersale-flag">
               <el-tag :type="afterSaleTag(scope.row).type" size="mini" effect="plain">
@@ -118,6 +118,7 @@
                   class="order-action-icon"
                   :icon="act.icon"
                   :loading="act.loading"
+                  :disabled="statusLoadingId !== null && act.label !== '详情'"
                   :aria-label="act.label"
                   @click="act.handler()"
                 />
@@ -148,7 +149,7 @@
             <strong class="cell-amount">¥{{ formatAmount(row.orderAmount) }}</strong>
           </div>
           <div v-if="row.orderStatus == 0 && expireMap[row.oid]" class="pay-countdown">
-            <countdown-text :expire-time="expireMap[row.oid]" expired-text="即将取消" />
+            <countdown-text :expire-time="expireMap[row.oid]" expired-text="即将取消" @expired="onOrderExpired" />
           </div>
           <el-tag v-if="afterSaleTag(row)" :type="afterSaleTag(row).type" size="mini">{{ afterSaleTag(row).label }}</el-tag>
           <div class="mobile-order-actions">
@@ -228,7 +229,9 @@ const ACTION_TEXT = {
 const AFTER_SALE_TAG = {
   '0': { label: '售后审核中', type: 'warning' },
   '1': { label: '退款中', type: 'primary' },
-  '2': { label: '已退款', type: 'danger' }
+  '2': { label: '已退款', type: 'danger' },
+  '3': { label: '售后被拒', type: 'info' },
+  '4': { label: '售后已取消', type: 'info' }
 };
 
 export default {
@@ -251,6 +254,7 @@ export default {
       reviewItems: [],
       reviewedPIds: [],
       rebuyLoadingId: null,
+      statusLoadingId: null,
       expireMap: {},
       afterSaleVisible: false,
       afterSaleOId: null,
@@ -322,6 +326,11 @@ export default {
       this.fetchData();
       this.fetchStatusCount();
     },
+    /** 支付倒计时到点后回源，让订单状态从"待支付"变为后端实际的"已取消" */
+    onOrderExpired() {
+      this.fetchData();
+      this.fetchStatusCount();
+    },
     handleTabChange() {
       this.pagination.pageNo = 1;
       this.fetchData();
@@ -349,20 +358,23 @@ export default {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
     },
     changeStatus(row, status) {
+      if (this.statusLoadingId !== null) return;
       const action = ACTION_TEXT[String(status)];
       this.$confirm(`是否确认${action}？`, '操作确认', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
       })
-        .then(() =>
-          updateOrderStatus(row.oid, status)
-            .then(() => {
-              this.$message.success(`${action}成功`);
-              this.refresh();
-            })
-            .catch(() => {}))
-        .catch(() => {});
+        .then(() => {
+          this.statusLoadingId = row.oid;
+          return updateOrderStatus(row.oid, status);
+        })
+        .then(() => {
+          this.$message.success(`${action}成功`);
+          this.refresh();
+        })
+        .catch(() => {})
+        .finally(() => { this.statusLoadingId = null; });
     },
     handleDelete(row) {
       this.$confirm(`确认删除订单 ${row.orderNo || '#' + row.oid} 吗？此操作不可恢复。`, '删除确认', {
@@ -433,7 +445,8 @@ export default {
     canApplyAfterSale(row) {
       if (row.orderStatus != 2 && row.orderStatus != 3) return false;
       const status = row.afterSaleStatus;
-      return status !== 0 && status !== 1 && status !== 2;
+      // 与 OrderDetail 口径一致：无工单，或工单被拒(3)/已取消(4) 才可再申请
+      return status === null || status === undefined || status === 3 || status === 4;
     },
     openAfterSale(row) {
       this.afterSaleOId = row.oid;

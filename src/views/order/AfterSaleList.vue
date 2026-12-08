@@ -93,8 +93,8 @@
             <div class="table-actions">
               <el-button type="default" plain size="mini" icon="el-icon-document" @click="goOrder(scope.row.oId)">查看订单</el-button>
               <template v-if="scope.row.status === 0">
-                <el-button type="success" plain size="mini" icon="el-icon-check" @click="handleApprove(scope.row)">同意</el-button>
-                <el-button type="danger" plain size="mini" icon="el-icon-close" @click="handleReject(scope.row)">拒绝</el-button>
+                <el-button type="success" plain size="mini" icon="el-icon-check" :loading="auditingId === scope.row.id" :disabled="auditingId !== null && auditingId !== scope.row.id" @click="handleApprove(scope.row)">同意</el-button>
+                <el-button type="danger" plain size="mini" icon="el-icon-close" :disabled="auditingId !== null && auditingId !== scope.row.id" @click="handleReject(scope.row)">拒绝</el-button>
               </template>
             </div>
           </template>
@@ -129,6 +129,7 @@ export default {
       statusFilter: null,
       tableData: [],
       loading: false,
+      auditingId: null,
       pagination: {
         pageNo: 1,
         pageSize: 10,
@@ -177,6 +178,7 @@ export default {
       return (this.pagination.pageNo - 1) * this.pagination.pageSize + index + 1;
     },
     handleApprove(row) {
+      if (this.auditingId) return;
       this.$confirm(
         `确认同意订单 ${row.orderNo || '#' + row.oId} 的售后申请吗？同意后将自动发起退款（¥${this.formatAmount(row.refundAmount)}）并回补库存。`,
         '审核确认',
@@ -186,14 +188,19 @@ export default {
           type: 'warning'
         }
       )
-        .then(() => auditAfterSale(row.id, true))
+        .then(() => {
+          this.auditingId = row.id;
+          return auditAfterSale(row.id, true);
+        })
         .then(() => {
           this.$message.success('已同意，退款处理中');
           this.fetchData();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.auditingId = null; });
     },
     handleReject(row) {
+      if (this.auditingId) return;
       this.$prompt('请填写拒绝原因', '拒绝售后申请', {
         confirmButtonText: '确定拒绝',
         cancelButtonText: '取消',
@@ -205,12 +212,16 @@ export default {
           return true;
         }
       })
-        .then(({ value }) => auditAfterSale(row.id, false, value.trim()))
+        .then(({ value }) => {
+          this.auditingId = row.id;
+          return auditAfterSale(row.id, false, value.trim());
+        })
         .then(() => {
           this.$message.success('已拒绝该售后申请');
           this.fetchData();
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.auditingId = null; });
     },
     goOrder(oId) {
       this.$router.push(`/order/${oId}`);

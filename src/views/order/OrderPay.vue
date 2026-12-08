@@ -73,7 +73,15 @@
               :disabled="!canPay"
               @click="handlePay"
             >确认支付 ¥ {{ formatAmount(order.orderAmount) }}</el-button>
-            <el-button type="danger" plain icon="el-icon-close" @click="handleCancel">取消订单</el-button>
+            <el-button type="danger" plain icon="el-icon-close" :loading="cancelling" :disabled="cancelling" @click="handleCancel">取消订单</el-button>
+            <el-button
+              v-if="payNo && !polling"
+              type="default"
+              plain
+              icon="el-icon-refresh"
+              :loading="rechecking"
+              @click="recheckPayment"
+            >重新查询支付结果</el-button>
             <span class="form-tip">{{ polling ? '正在确认支付结果…' : '将跳转到模拟收银台完成支付' }}</span>
           </div>
         </div>
@@ -115,6 +123,8 @@ export default {
       loading: false,
       paying: false,
       polling: false,
+      cancelling: false,
+      rechecking: false,
       pollTimer: null,
       pollCount: 0,
       pageActive: true,
@@ -132,7 +142,9 @@ export default {
       return !!this.order && Number(this.order.orderStatus) === 0;
     },
     canPay() {
-      return this.isPending && !this.paying && !this.polling;
+      // expireTime 已取到且已超时则禁止支付；expireTime 未取到时不误伤（后端仍会校验）
+      const expired = this.expireTime && this.remainMs <= 0;
+      return this.isPending && !this.paying && !this.polling && !expired;
     },
     /** 后端 @JsonFormat 出来的是 '2026-07-31 10:00:00'，部分浏览器直接 new Date() 会得到 Invalid Date */
     remainMs() {
@@ -322,8 +334,8 @@ export default {
       const deadlineReached = this.expireTime ? this.remainMs <= 0 : this.pollCount > 30;
       if (deadlineReached) {
         this.stopPolling();
-        this.pollNo = null;
-        this.$message.warning('支付结果确认超时，请稍后在我的订单中查看');
+        // 保留 pollNo，供"重新查询支付结果"按钮使用
+        this.$message.warning('支付结果确认超时，可点击"重新查询支付结果"或稍后在订单中查看');
         this.fetchOrder();
         return;
       }
@@ -364,7 +376,32 @@ export default {
       }
       this.polling = false;
     },
+    recheckPayment() {
+      if (!this.payNo || this.polling || this.rechecking) return;
+      this.rechecking = true;
+      getPayStatus(this.payNo)
+        .then(res => {
+          const status = Number(res.daoResult && res.daoResult.status);
+          if (status === 1) {
+            this.$message.success('支付成功');
+            this.stopPolling();
+            this.pollNo = null;
+            this.goOrders();
+          } else if (status === 2) {
+            this.$message.error('支付失败，可重新发起支付');
+            this.fetchOrder();
+          } else if (status === 3 || status === 4 || status === 5) {
+            this.$message.info('支付单已关闭或订单已取消，正在刷新订单');
+            this.fetchOrder();
+          } else {
+            this.$message.info('尚未收到支付结果，请稍后再查');
+          }
+        })
+        .catch(() => {})
+        .finally(() => { this.rechecking = false; });
+    },
     handleCancel() {
+      if (this.cancelling) return;
       const orderId = this.order.oid;
       const request = ++this.cancelRequest;
       this.$confirm('确认取消该订单吗？取消后库存将自动返还。', '提示', {
@@ -373,8 +410,9 @@ export default {
         type: 'warning'
       })
         .then(() => {
-          if (this.pageActive && request === this.cancelRequest) return updateOrderStatus(orderId, -1);
-          return null;
+          if (!this.pageActive || request !== this.cancelRequest) return null;
+          this.cancelling = true;
+          return updateOrderStatus(orderId, -1);
         })
         .then(() => {
           if (!this.pageActive || request !== this.cancelRequest) return;
@@ -382,7 +420,8 @@ export default {
           this.fetchOrder();
           this.expireTime = null;
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => { this.cancelling = false; });
     },
     goDetail() {
       this.$router.push(`/order/${this.order.oid}`);

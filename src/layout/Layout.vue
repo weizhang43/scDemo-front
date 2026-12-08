@@ -28,7 +28,7 @@
         <button class="mobile-menu" type="button" aria-label="打开导航菜单" :aria-expanded="String(drawerOpen)" @click="drawerOpen = !drawerOpen"><i class="el-icon-s-fold" /></button>
         <div class="tabs-scroll" role="tablist" aria-label="已打开页面">
           <div v-for="page in openPages" :key="page.key" class="page-tab" :class="{ active: page.key === activeKey }" role="tab" :aria-selected="String(page.key === activeKey)" @contextmenu.prevent="openTabMenu($event, page)">
-            <button type="button" class="tab-link" :title="page.title" :aria-label="page.title" @click="switchPage(page)">{{ Array.from(page.title).length > 4 ? Array.from(page.title).slice(0, 4).join('') + '...' : page.title }}</button>
+            <button type="button" class="tab-link" :title="page.title" :aria-label="page.title" @click="switchPage(page)">{{ page.title }}</button>
             <button type="button" class="tab-close" :aria-label="`关闭${page.title}`" @click="closePage(page)"><i class="el-icon-close" /></button>
           </div>
         </div>
@@ -270,14 +270,14 @@ export default {
       this.contextMenuVisible = false;
     },
     handleLogout() {
-      this.$confirm('确认退出登录吗？', '提示', {
-        confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning'
-      }).then(() => {
-        this.$store.dispatch('logout');
-        Object.keys(pageComponents).forEach(name => delete pageComponents[name]);
-        this.$message.success('已退出登录');
-        this.$router.push('/login').catch(() => {});
-      }).catch(() => {});
+      this.$confirmx.confirmAction('确认退出登录吗？', '退出')
+        .then(() => {
+          this.$store.dispatch('logout');
+          Object.keys(pageComponents).forEach(name => delete pageComponents[name]);
+          this.$message.success('已退出登录');
+          this.$router.push('/login').catch(() => {});
+        })
+        .catch(() => {});
     }
   }
 };
@@ -334,7 +334,7 @@ export default {
 .page-tab { display: flex; align-items: center; flex: 0 0 auto; max-width: 174px; height: 30px; padding: 0 4px 0 10px; border: 1px solid #cbd7eb; border-radius: 8px; background: rgba(255, 255, 255, .72); color: #526581; }
 .page-tab.active { background: #fff; border-color: #99ace4; color: #344bb2; box-shadow: inset 0 -2px #667eea; }
 .tab-link, .tab-close { border: 0; background: transparent; color: inherit; cursor: pointer; }
-.tab-link { max-width: 116px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 550; }
+.tab-link { max-width: 130px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 550; }
 .tab-close { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; font-size: 9px; }
 .tab-close:hover { background: rgba(102,126,234,.14); }
 .tab-context-menu {

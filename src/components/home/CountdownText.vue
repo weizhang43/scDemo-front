@@ -5,6 +5,8 @@
 </template>
 
 <script>
+import { subscribeClock, currentTime } from '../../utils/clock';
+
 export default {
   name: 'CountdownText',
   props: {
@@ -13,15 +15,17 @@ export default {
     expiredText: { type: String, default: '已超时' }
   },
   data() {
-    return { now: Date.now(), timer: null };
+    return { now: currentTime(), unsubscribe: null, expiredEmitted: false };
   },
   computed: {
-    remain() {
+    expireTs() {
       if (!this.expireTime) return 0;
-      const ts = typeof this.expireTime === 'number'
+      return typeof this.expireTime === 'number'
         ? this.expireTime
         : new Date(String(this.expireTime).replace(/-/g, '/')).getTime();
-      return ts - this.now;
+    },
+    remain() {
+      return this.expireTs ? this.expireTs - this.now : 0;
     },
     text() {
       const ms = this.remain;
@@ -35,11 +39,24 @@ export default {
       return d > 0 ? `${d}天 ${p(h)}:${p(m)}:${p(s)}` : `${p(h)}:${p(m)}:${p(s)}`;
     }
   },
+  watch: {
+    remain(val) {
+      if (val <= 0 && !this.expiredEmitted) {
+        this.expiredEmitted = true;
+        this.$emit('expired');
+      }
+    },
+    expireTime() {
+      this.expiredEmitted = false;
+    }
+  },
   created() {
-    this.timer = setInterval(() => { this.now = Date.now(); }, 1000);
+    // 共用单例时钟；到期时对外发 expired，便于父级刷新订单状态
+    this.unsubscribe = subscribeClock(now => { this.now = now; });
+    if (this.remain <= 0) this.expiredEmitted = true;
   },
   beforeDestroy() {
-    if (this.timer) clearInterval(this.timer);
+    if (this.unsubscribe) this.unsubscribe();
   }
 };
 </script>

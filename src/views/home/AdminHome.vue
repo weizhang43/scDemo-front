@@ -139,7 +139,8 @@ export default {
         { path: '/jobs', label: '定时任务', icon: 'el-icon-time', color: '#f56c6c' },
         { path: '/notices', label: '通知管理', icon: 'el-icon-bell', color: '#9c6ade' },
         { path: '/logs', label: '日志管理', icon: 'el-icon-document', color: '#2a5298' }
-      ]
+      ],
+      hasDeactivated: false
     };
   },
   computed: {
@@ -156,6 +157,14 @@ export default {
   },
   mounted() {
     window.addEventListener('resize', this.onResize);
+  },
+  activated() {
+    if (!this.hasDeactivated) return;
+    this.fetchAll();
+    this.$nextTick(this.onResize);
+  },
+  deactivated() {
+    this.hasDeactivated = true;
   },
   beforeDestroy() {
     window.removeEventListener('resize', this.onResize);
