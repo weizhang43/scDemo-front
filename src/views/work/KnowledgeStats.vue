@@ -319,7 +319,14 @@
               <el-button size="small" :disabled="randomIndex >= randomList.length - 1" @click="randomNext">下一题<i class="el-icon-arrow-right el-icon--right" /></el-button>
             </div>
             <div class="random-nav-group">
-              <el-button size="small" type="success" plain icon="el-icon-check" :loading="masteringId === currentRandom.id" @click="markRandomMastered">已掌握</el-button>
+              <el-button
+                size="small"
+                :type="currentRandom.delFlag === 1 ? 'warning' : 'success'"
+                plain
+                :icon="currentRandom.delFlag === 1 ? 'el-icon-refresh-left' : 'el-icon-check'"
+                :loading="masteringId === currentRandom.id"
+                @click="markRandomMastered"
+              >{{ currentRandom.delFlag === 1 ? '取消掌握' : '已掌握' }}</el-button>
               <el-button size="small" type="primary" plain icon="el-icon-refresh" @click="refreshRandom">换一批</el-button>
             </div>
           </div>
@@ -363,7 +370,7 @@
 </template>
 
 <script>
-import { getKnowledgeStatsOverview, getKnowledgeDailyStatByDate, getKnowledgeDailyQuestions, getKnowledgeDailyDurationByQuestion, getKnowledgeDailyRandomPractice, getKnowledgeByTag, getKnowledgeById, ignoreKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload } from '../../api/knowledge';
+import { getKnowledgeStatsOverview, getKnowledgeDailyStatByDate, getKnowledgeDailyQuestions, getKnowledgeDailyDurationByQuestion, getKnowledgeDailyRandomPractice, getKnowledgeByTag, getKnowledgeById, ignoreKnowledge, unignoreKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload } from '../../api/knowledge';
 import echarts, { CHART_COLORS } from '../statistics/echarts';
 import KnowledgeQuestionCard from './KnowledgeQuestionCard.vue';
 
@@ -901,16 +908,22 @@ export default {
     markRandomMastered() {
       const item = this.currentRandom;
       if (!item || this.masteringId) return;
+      const mastered = item.delFlag === 1;
       this.masteringId = item.id;
-      ignoreKnowledge(item.id).then(() => {
-        this.$message.success('已标记为掌握');
+      (mastered ? unignoreKnowledge(item.id) : ignoreKnowledge(item.id)).then(() => {
+        this.$message.success(mastered ? '已取消掌握' : '已标记为掌握');
         this.flushRandomViewDuration();
-        this.randomList = this.randomList.filter(q => q.id !== item.id);
-        if (this.randomIndex >= this.randomList.length) this.randomIndex = Math.max(0, this.randomList.length - 1);
-        this.startRandomViewTimer();
+        if (mastered) {
+          // 取消掌握后题目仍留在随机列表中，原地更新状态
+          this.$set(item, 'delFlag', 0);
+        } else {
+          this.randomList = this.randomList.filter(q => q.id !== item.id);
+          if (this.randomIndex >= this.randomList.length) this.randomIndex = Math.max(0, this.randomList.length - 1);
+          this.startRandomViewTimer();
+        }
         this.fetchSingleDay();
       }).catch(() => {
-        this.$message.error('标记失败');
+        this.$message.error(mastered ? '取消掌握失败' : '标记失败');
       }).finally(() => {
         this.masteringId = null;
       });

@@ -224,6 +224,14 @@ export function ignoreKnowledge(id) {
   });
 }
 
+// 取消掌握（恢复已忽略的题）
+export function unignoreKnowledge(id) {
+  return request({
+    url: `/user/knowledge/unignore/${id}`,
+    method: 'post'
+  });
+}
+
 // 添加笔记
 export function addKnowledgeNote(id, content) {
   return request({

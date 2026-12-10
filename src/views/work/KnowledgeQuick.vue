@@ -66,6 +66,7 @@
           <div class="question-title">
             <i class="el-icon-reading" /> 题干
             <el-tag v-if="isFavorite" type="danger" size="small" effect="plain" class="favorite-tag">★ 已收藏</el-tag>
+            <el-tag v-if="isMastered" type="success" size="small" effect="plain" class="mastered-tag">✓ 已掌握</el-tag>
           </div>
           <div class="question-meta">
             <span class="meta-item timer-meta"><i class="el-icon-timer" /> 本次用时 <strong>{{ formatElapsedTime(viewDisplaySeconds) }}</strong></span>
@@ -133,8 +134,14 @@
             @click="handleFavorite"
           >{{ isFavorite ? '取消收藏' : '收藏' }}</el-button>
           <el-button type="warning" size="small" icon="el-icon-edit" class="action-edit" @click="noteInputVisible = !noteInputVisible">添加笔记</el-button>
-          <el-button v-if="!mobile" type="success" plain size="small" icon="el-icon-chat-dot-round" @click="aiPanelVisible = !aiPanelVisible">向 AI 追问</el-button>
-          <el-button type="warning" plain size="small" icon="el-icon-circle-check" @click="handleIgnore">已掌握</el-button>
+          <el-button v-if="!mobile" type="primary" plain size="small" icon="el-icon-chat-dot-round" @click="aiPanelVisible = !aiPanelVisible">向 AI 追问</el-button>
+          <el-button
+            :type="isMastered ? 'warning' : 'success'"
+            plain
+            size="small"
+            :icon="isMastered ? 'el-icon-refresh-left' : 'el-icon-circle-check'"
+            @click="handleIgnore"
+          >{{ isMastered ? '取消掌握' : '已掌握' }}</el-button>
         </div>
         <!--        <div v-if="!mobile" class="action-group action-group-nav">
                   <el-button size="small" icon="el-icon-arrow-left" @click="handlePrev">上一题</el-button>
@@ -297,7 +304,7 @@
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
 import '@wangeditor/editor/dist/css/style.css';
 import request from '../../utils/request';
-import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload, favoriteKnowledge, ignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
+import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload, favoriteKnowledge, ignoreKnowledge, unignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
 
 function plainText(html) {
   if (!html) return '';
@@ -458,6 +465,9 @@ export default {
   computed: {
     isFavorite() {
       return !!this.current && this.current.status === 2;
+    },
+    isMastered() {
+      return !!this.current && this.current.delFlag === 1;
     },
     answerExpanded() {
       return Array.isArray(this.answerPanel)
@@ -852,6 +862,10 @@ export default {
       });
     },
     handleIgnore() {
+      if (this.isMastered) {
+        this.handleUnignore();
+        return;
+      }
       this.$confirm('确认标记为已掌握？标记后不再显示。', '提示', {
         type: 'success',
         customClass: 'knowledge-confirm knowledge-confirm--success'
@@ -860,7 +874,24 @@ export default {
         .then(() => {
           this.$message.success('已标记为已掌握');
           this.fetchTagStats();
-          this.fetchNext(this.current.id);
+          this.$set(this.current, 'delFlag', 1);
+        })
+        .catch(() => {});
+    },
+    handleUnignore() {
+      const id = this.current.id;
+      this.$confirm('确认取消掌握？取消后该题重新进入刷题范围。', '提示', {
+        type: 'warning',
+        customClass: 'knowledge-confirm'
+      })
+        .then(() => unignoreKnowledge(id))
+        .then(() => {
+          this.$message.success('已取消掌握');
+          this.fetchTagStats();
+          if (this.current && this.current.id === id) {
+            this.$set(this.current, 'delFlag', 0);
+            this.recordView();
+          }
         })
         .catch(() => {});
     },
@@ -1145,6 +1176,14 @@ export default {
   border-color: rgba(245, 108, 108, 0.28);
   background: linear-gradient(135deg, #fff7f3 0%, #fff0f0 100%);
   color: #e05252;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.mastered-tag {
+  margin-left: 6px;
+  border-color: rgba(103, 194, 58, 0.32);
+  background: linear-gradient(135deg, #f4fbef 0%, #edf9e8 100%);
+  color: #4a9e2a;
   font-weight: 700;
   letter-spacing: 0.5px;
 }
