@@ -1,6 +1,9 @@
 node_modules/
 dist/
+dist-verify/
+dist.zip
 .env
 .env.local
 .idea/
 .claude/
+.workbuddy/
