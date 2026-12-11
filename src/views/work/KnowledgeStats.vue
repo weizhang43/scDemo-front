@@ -693,6 +693,11 @@ export default {
       const hours = minutes / 60;
       return `${hours.toFixed(1)}小时`;
     },
+    formatSecondsWithMinutes(seconds) {
+      const s = Number(seconds) || 0;
+      const minutes = (s / 60).toFixed(1).replace(/\.0$/, '');
+      return `${s}秒(${minutes}分钟)`;
+    },
     diffText(item) {
       if (!item.diff) return '';
       if (item.diff.type === 'flat') return '持平';
@@ -1005,6 +1010,9 @@ export default {
     renderDailyChart() {
       if (!this.dailyChart) return;
       const metric = DAILY_METRICS[this.dailyTab];
+      const isDuration = this.dailyTab === 'duration';
+      const valueText = v => (isDuration ? this.formatSecondsWithMinutes(v) : `${v} ${metric.unit}`);
+      const labelText = p => (isDuration ? this.formatSecondsWithMinutes(p.value) : String(p.value));
       const days = this.last7Days();
       const fullDates = this.last7FullDates();
       const map = this.dailyMap();
@@ -1013,7 +1021,7 @@ export default {
         if (!row) return 0;
         return row[this.dailyTab] || 0;
       });
-      const tooltipText = (name, value) => `${name}<br/>${metric.label}：${value} ${metric.unit}`;
+      const tooltipText = (name, value) => `${name}<br/>${metric.label}：${valueText(value)}`;
       const baseTooltip = {
         backgroundColor: 'rgba(0,0,0,0.75)',
         borderWidth: 0,
@@ -1045,7 +1053,7 @@ export default {
             center: ['50%', '46%'],
             avoidLabelOverlap: true,
             itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-            label: { formatter: '{b}\n{c} ' + metric.unit, color: 'rgba(0,0,0,0.65)' },
+            label: { formatter: isDuration ? p => `${p.name}\n${valueText(p.value)}` : '{b}\n{c} ' + metric.unit, color: 'rgba(0,0,0,0.65)' },
             data: days.map((d, i) => ({ name: d, value: values[i], fullDate: fullDates[i] }))
           }]
         }, true);
@@ -1076,7 +1084,7 @@ export default {
             type: 'bar',
             data: rValues.map((v, i) => ({ value: v, fullDate: rDates[i] })),
             barWidth: 18,
-            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)' },
+            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)', formatter: labelText },
             itemStyle: {
               borderRadius: [0, 4, 4, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
@@ -1115,7 +1123,7 @@ export default {
                 { offset: 1, color: `${metric.color}08` }
               ])
             },
-            label: { show: true, position: 'top', color: metric.color, fontSize: 11 }
+            label: { show: true, position: 'top', color: metric.color, fontSize: 11, formatter: labelText }
           }]
         }, true);
         return;
@@ -1135,7 +1143,7 @@ export default {
           type: 'bar',
           data: values.map((v, i) => ({ value: v, fullDate: fullDates[i] })),
           barMaxWidth: 36,
-          label: { show: true, position: 'top', color: 'rgba(0,0,0,0.65)', fontSize: 11 },
+          label: { show: true, position: 'top', color: 'rgba(0,0,0,0.65)', fontSize: 11, formatter: labelText },
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [

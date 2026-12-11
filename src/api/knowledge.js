@@ -54,11 +54,12 @@ export function addKnowledge(data) {
 }
 
 // 下一题，currentId 为当前题 id，首次不传；tag 为标签筛选；type 为范围筛选；mastered 为掌握状态筛选
-export function getNextKnowledge(currentId, tag, type, mastered) {
+export function getNextKnowledge(currentId, tag, type, mastered, config) {
   return request({
     url: '/user/knowledge/next',
     method: 'get',
-    params: { currentId, tag, type, mastered }
+    params: { currentId, tag, type, mastered },
+    ...config
   });
 }
 
@@ -71,12 +72,13 @@ export function searchKnowledge(keyword, tag, type, mastered) {
   });
 }
 
-// 按 id 取题，用于恢复上次浏览位置；mastered 语义同 getNextKnowledge
-export function getKnowledgeById(id, type, mastered) {
+// 按 id 取题，用于恢复上次浏览位置；mastered 语义同 getNextKnowledge；config 可传 skipGlobalError
+export function getKnowledgeById(id, type, mastered, config) {
   return request({
     url: `/user/knowledge/${id}`,
     method: 'get',
-    params: { type, mastered }
+    params: { type, mastered },
+    ...config
   });
 }
 
@@ -90,20 +92,22 @@ export function getKnowledgeByTag(tag, metric) {
 }
 
 // 上一题，currentId 为当前题 id；tag/type/mastered 语义同 getNextKnowledge
-export function getPrevKnowledge(currentId, tag, type, mastered) {
+export function getPrevKnowledge(currentId, tag, type, mastered, config) {
   return request({
     url: '/user/knowledge/prev',
     method: 'get',
-    params: { currentId, tag, type, mastered }
+    params: { currentId, tag, type, mastered },
+    ...config
   });
 }
 
 // 随机一题，tag/type/mastered 语义同 getNextKnowledge
-export function getRandomKnowledge(tag, type, mastered) {
+export function getRandomKnowledge(tag, type, mastered, config) {
   return request({
     url: '/user/knowledge/random',
     method: 'get',
-    params: { tag, type, mastered }
+    params: { tag, type, mastered },
+    ...config
   });
 }
 

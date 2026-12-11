@@ -128,20 +128,38 @@
       <div class="actions">
         <div class="action-group action-group-primary">
           <el-button
-            :type="isFavorite ? 'danger' : 'default'"
             size="small"
+            class="action-btn action-btn--favorite"
+            :class="{ 'is-active': isFavorite }"
             :icon="isFavorite ? 'el-icon-star-on' : 'el-icon-star-off'"
+            :aria-pressed="isFavorite"
             @click="handleFavorite"
           >{{ isFavorite ? '取消收藏' : '收藏' }}</el-button>
-          <el-button type="warning" size="small" icon="el-icon-edit" class="action-edit" @click="noteInputVisible = !noteInputVisible">添加笔记</el-button>
-          <el-button v-if="!mobile" type="primary" plain size="small" icon="el-icon-chat-dot-round" @click="aiPanelVisible = !aiPanelVisible">向 AI 追问</el-button>
           <el-button
-            :type="isMastered ? 'warning' : 'success'"
-            plain
             size="small"
+            icon="el-icon-edit"
+            class="action-btn action-btn--note"
+            :class="{ 'is-active': noteInputVisible }"
+            :aria-pressed="noteInputVisible"
+            @click="noteInputVisible = !noteInputVisible"
+          >添加笔记</el-button>
+          <el-button
+            v-if="!mobile"
+            size="small"
+            icon="el-icon-chat-dot-round"
+            class="action-btn action-btn--ai"
+            :class="{ 'is-active': aiPanelVisible }"
+            :aria-pressed="aiPanelVisible"
+            @click="aiPanelVisible = !aiPanelVisible"
+          >向 AI 追问</el-button>
+          <el-button
+            size="small"
+            class="action-btn action-btn--mastered"
+            :class="{ 'is-active': isMastered }"
             :icon="isMastered ? 'el-icon-refresh-left' : 'el-icon-circle-check'"
+            :aria-pressed="isMastered"
             @click="handleIgnore"
-          >{{ isMastered ? '取消掌握' : '已掌握' }}</el-button>
+          >{{ isMastered ? '取消掌握' : '标记掌握' }}</el-button>
         </div>
         <!--        <div v-if="!mobile" class="action-group action-group-nav">
                   <el-button size="small" icon="el-icon-arrow-left" @click="handlePrev">上一题</el-button>
@@ -274,8 +292,21 @@
       </div>
     </div>
 
-    <div v-else class="empty-tip">
-      <p>暂无知识点，点击右上角"添加知识点"开始刷题</p>
+    <div v-else v-loading="loading" class="empty-tip">
+      <div class="empty-state">
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg viewBox="0 0 112 112" role="presentation">
+            <ellipse cx="55" cy="94" rx="27" ry="4" fill="#667eea" opacity=".08" />
+            <rect x="31" y="21" width="45" height="58" rx="10" fill="#fff" stroke="#c9d3f4" stroke-width="2" />
+            <path d="M42 37h23M42 48h21M42 59h14" fill="none" stroke="#94a2e4" stroke-width="3" stroke-linecap="round" />
+            <circle cx="71" cy="68" r="14" fill="#fff" stroke="#7184dc" stroke-width="2.5" />
+            <path d="M82 79l9 9" fill="none" stroke="#7184dc" stroke-width="3" stroke-linecap="round" />
+            <path d="M22 39v10M17 44h10" fill="none" stroke="#b7c3ef" stroke-width="2.5" stroke-linecap="round" />
+            <path d="M91 29l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#c5cef2" />
+          </svg>
+        </div>
+        <p class="empty-state-message">没有符合条件的知识点</p>
+      </div>
     </div>
 
     <el-dialog title="添加知识点" :visible.sync="addVisible" width="720px" top="6vh" :close-on-click-modal="false" :custom-class="mobile ? 'knowledge-mobile-dialog' : ''">
@@ -335,10 +366,10 @@ const NOTE_TOOLBAR_CONFIG = { excludeKeys: ['group-video', 'fullScreen'] };
 const SCOPES = [
   { value: 'all', label: '顺序刷题' },
   { value: 'random', label: '随机刷题' },
-  { value: 'today', label: '今日已刷题' },
-  { value: 'favorite', label: '只刷收藏题' },
-  { value: 'note', label: '只刷笔记题' },
-  { value: 'important-note', label: '只刷重点笔记题' }
+  { value: 'favorite', label: '收藏题' },
+  { value: 'note', label: '笔记题' },
+  { value: 'important-note', label: '重点笔记题' },
+  { value: 'today', label: '今日刷题' }
 ];
 
 const MASTER_OPTIONS = [
@@ -519,13 +550,19 @@ export default {
         this.fetchNext();
         return;
       }
-      getKnowledgeById(savedId, this.activeFilterType(), this.masterFilter).then(res => {
-        if (res.daoResult) {
-          this.applyCurrent(res.daoResult);
-        } else {
+      // 恢复的题可能已不在当前筛选范围（如未掌握筛选下该题已被标记掌握），
+      // 静默回退：从该题之后继续，不弹"知识点不存在"
+      getKnowledgeById(savedId, this.activeFilterType(), this.masterFilter, { skipGlobalError: true })
+        .then(res => {
+          if (res.daoResult) {
+            this.applyCurrent(res.daoResult);
+          } else {
+            this.fetchNext(Number(savedId));
+          }
+        })
+        .catch(() => {
           this.fetchNext(Number(savedId));
-        }
-      });
+        });
     },
     fetchTagStats() {
       getKnowledgeTagStats()
@@ -630,10 +667,11 @@ export default {
     },
     fetchRandom() {
       this.loading = true;
-      return getRandomKnowledge(this.filterTag, this.activeFilterType(), this.masterFilter)
+      return getRandomKnowledge(this.filterTag, this.activeFilterType(), this.masterFilter, { skipGlobalError: true })
         .then(res => {
           this.applyCurrent(res.daoResult);
         })
+        .catch(error => this.handleFetchError(error))
         .finally(() => { this.loading = false; });
     },
     activeFilterType() {
@@ -644,13 +682,22 @@ export default {
     },
     fetch(api, currentId, tag, type, direction) {
       this.loading = true;
-      return api(currentId, tag, type, this.masterFilter)
+      return api(currentId, tag, type, this.masterFilter, { skipGlobalError: true })
         .then(res => {
           const next = res.daoResult;
           if (currentId) this.notifyLoop(currentId, next, direction);
           this.applyCurrent(next);
         })
+        .catch(error => this.handleFetchError(error))
         .finally(() => { this.loading = false; });
+    },
+    handleFetchError(error) {
+      // 后端将无数据作为业务错误返回，此处转成正常空白状态，避免全局错误弹窗
+      if (error && error.message === '暂无知识点，请先添加') {
+        this.applyCurrent(null);
+        return;
+      }
+      this.$message.error((error && error.message) || '知识点加载失败');
     },
     notifyLoop(prevId, next, direction) {
       if (!prevId || !next || !direction) return;
@@ -866,7 +913,7 @@ export default {
         this.handleUnignore();
         return;
       }
-      this.$confirm('确认标记为已掌握？标记后不再显示。', '提示', {
+      this.$confirm('确认标记为已掌握？', '提示', {
         type: 'success',
         customClass: 'knowledge-confirm knowledge-confirm--success'
       })
@@ -874,7 +921,12 @@ export default {
         .then(() => {
           this.$message.success('已标记为已掌握');
           this.fetchTagStats();
-          this.$set(this.current, 'delFlag', 1);
+          // 未掌握筛选下该题已不在范围内，切到下一题；其余筛选原地更新状态
+          if (this.masterFilter === 'unmastered') {
+            this.fetchNext(this.current.id);
+          } else {
+            this.$set(this.current, 'delFlag', 1);
+          }
         })
         .catch(() => {});
     },
@@ -888,7 +940,10 @@ export default {
         .then(() => {
           this.$message.success('已取消掌握');
           this.fetchTagStats();
-          if (this.current && this.current.id === id) {
+          // 已掌握筛选下该题已不在范围内，切到下一题；其余筛选原地更新状态
+          if (this.masterFilter === 'mastered') {
+            this.fetchNext(id);
+          } else if (this.current && this.current.id === id) {
             this.$set(this.current, 'delFlag', 0);
             this.recordView();
           }
@@ -1333,13 +1388,107 @@ export default {
 .rich-text >>> p { margin: 0 0 8px; }
 .rich-text >>> p:last-child { margin-bottom: 0; }
 .actions {
-  display: flex; flex-direction: column; align-items: stretch; gap: 12px; margin-top: 22px;
-  padding: 14px 16px; border: 1px solid #ebeef5; border-radius: 8px; background: #fff;
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin-top: 22px;
+  padding: 12px 14px; border: 1px solid #e9edf3; border-radius: 10px;
+  background: linear-gradient(180deg, #fff 0%, #fafbfc 100%);
 }
-.action-group { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.action-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .action-group-primary { flex: none; width: 100%; }
 .action-group-nav { justify-content: flex-end; margin-left: 0; padding-top: 12px; border-top: 1px solid #f0f2f5; }
 .actions .el-button { min-width: 90px; }
+.actions .el-button.action-btn {
+  --action-color: #606266;
+  --action-bg: #fff;
+  --action-border: #dfe4eb;
+  --action-hover-bg: #f5f7fa;
+  --action-active-bg: #606266;
+  --action-shadow: rgba(96, 98, 102, 0.16);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 88px;
+  height: 30px;
+  margin-left: 0;
+  padding: 0 11px;
+  border: 1px solid var(--action-border);
+  border-radius: 7px;
+  background: var(--action-bg);
+  box-shadow: 0 1px 2px rgba(31, 45, 77, 0.03);
+  color: var(--action-color);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.actions .el-button.action-btn i {
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+}
+.actions .el-button.action-btn:hover,
+.actions .el-button.action-btn:focus {
+  border-color: var(--action-color);
+  background: var(--action-hover-bg);
+  box-shadow: 0 4px 12px var(--action-shadow);
+  color: var(--action-color);
+  transform: translateY(-1px);
+}
+.actions .el-button.action-btn:active {
+  box-shadow: 0 1px 4px var(--action-shadow);
+  transform: translateY(0);
+}
+.actions .el-button.action-btn:focus-visible {
+  outline: 2px solid var(--action-color);
+  outline-offset: 2px;
+}
+.actions .el-button.action-btn--favorite {
+  --action-color: #d95868;
+  --action-bg: #fff8f9;
+  --action-border: #f2cbd1;
+  --action-hover-bg: #ffeff2;
+  --action-active-bg: linear-gradient(135deg, #f1727f 0%, #e65468 100%);
+  --action-shadow: rgba(229, 84, 104, 0.2);
+}
+.actions .el-button.action-btn--note {
+  --action-color: #ad761d;
+  --action-bg: #fffaf1;
+  --action-border: #eed8ae;
+  --action-hover-bg: #fff4df;
+  --action-active-bg: linear-gradient(135deg, #e6a23c 0%, #cf8924 100%);
+  --action-shadow: rgba(207, 137, 36, 0.2);
+}
+.actions .el-button.action-btn--ai {
+  --action-color: #6474d7;
+  --action-bg: #f7f8ff;
+  --action-border: #d3d8f5;
+  --action-hover-bg: #eef0ff;
+  --action-active-bg: linear-gradient(135deg, #7588ee 0%, #667eea 100%);
+  --action-shadow: rgba(102, 126, 234, 0.22);
+}
+.actions .el-button.action-btn--mastered {
+  --action-color: #438f50;
+  --action-bg: #f5fbf5;
+  --action-border: #c9e3cc;
+  --action-hover-bg: #ecf8ee;
+  --action-active-bg: linear-gradient(135deg, #6abb70 0%, #4da45b 100%);
+  --action-shadow: rgba(77, 164, 91, 0.2);
+}
+.actions .el-button.action-btn.is-active,
+.actions .el-button.action-btn.is-active:hover,
+.actions .el-button.action-btn.is-active:focus {
+  border-color: transparent;
+  background: var(--action-active-bg);
+  box-shadow: 0 4px 12px var(--action-shadow);
+  color: #fff;
+}
+.actions .el-button.action-btn.is-active:active {
+  box-shadow: 0 2px 6px var(--action-shadow);
+  transform: translateY(0);
+}
 .note-input { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 .ai-panel {
   margin-top: 16px;
@@ -1445,7 +1594,68 @@ export default {
 .note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .note-editing { display: flex; flex-direction: column; gap: 8px; }
 .note-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.empty-tip { text-align: center; color: #909399; padding: 40px 0; }
+.empty-tip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 56vh;
+  padding: 48px 24px;
+  border-radius: 14px;
+  background: #fff;
+}
+.empty-state { width: 100%; text-align: center; }
+.empty-state-icon {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  margin: 0 auto 24px;
+}
+.empty-state-icon::before,
+.empty-state-icon::after {
+  position: absolute;
+  border-radius: 50%;
+  content: '';
+  pointer-events: none;
+}
+.empty-state-icon::before {
+  inset: 0;
+  border: 1px solid #edf1fb;
+  background: radial-gradient(circle at 50% 45%, #f2f5ff 0%, #fafbff 72%);
+}
+.empty-state-icon::after {
+  inset: -14px;
+  border: 1px dashed #e8edf9;
+}
+.empty-state-icon svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 12px rgba(102, 126, 234, 0.1));
+}
+.empty-state-message {
+  position: relative;
+  display: inline-block;
+  margin: 0;
+  padding-bottom: 12px;
+  color: #c0c4cc;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.6px;
+}
+.empty-state-message::after {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #8b9af0 0%, #667eea 100%);
+  content: '';
+  transform: translateX(-50%);
+}
 
 @media (max-width: 768px) {
   .knowledge-pane-mobile {
@@ -1508,6 +1718,19 @@ export default {
     user-select: text;
     -webkit-user-select: text;
   }
+  .knowledge-pane-mobile .empty-tip {
+    min-height: 360px;
+    min-height: calc(100dvh - 220px);
+    padding: 36px 18px;
+    border-radius: 14px;
+  }
+  .knowledge-pane-mobile .empty-state-icon {
+    width: 120px;
+    height: 120px;
+    margin-bottom: 22px;
+  }
+  .knowledge-pane-mobile .empty-state-icon::after { inset: -10px; }
+  .knowledge-pane-mobile .empty-state-message { font-size: 14px; }
   .knowledge-pane-mobile .knowledge-card.page-turn-next-out,
   .knowledge-pane-mobile .knowledge-card.page-turn-prev-out,
   .knowledge-pane-mobile .knowledge-card.page-turn-next-in,
@@ -1738,15 +1961,15 @@ export default {
   }
   .knowledge-pane-mobile .actions .el-button {
     min-width: 0;
-    min-height: 34px;
+    min-height: 30px;
     margin-left: 0;
-    padding-right: 8px;
-    padding-left: 8px;
+    padding-right: 6px;
+    padding-left: 6px;
   }
   .knowledge-pane-mobile .actions {
     margin-top: 16px;
-    padding: 10px;
-    gap: 10px;
+    padding: 9px;
+    gap: 8px;
     border-color: #e8ecf3;
     border-radius: 10px;
     background: #f8fafc;
@@ -1756,7 +1979,7 @@ export default {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: stretch;
-    gap: 8px;
+    gap: 6px;
   }
   .knowledge-pane-mobile .action-group-primary .el-button {
     width: 100%;
