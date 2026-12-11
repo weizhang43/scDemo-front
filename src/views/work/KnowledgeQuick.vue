@@ -47,7 +47,7 @@
           @select="handleSearchSelect"
         />
       </div>
-      <el-button v-if="!mobile" type="primary" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">添加知识点</el-button>
+      <el-button v-if="!mobile" size="small" icon="el-icon-plus" class="action-add" @click="openAdd">添加知识点</el-button>
     </div>
 
     <div v-if="current" ref="knowledgeCard" :class="['knowledge-card', { 'is-favorite': isFavorite }, pageTurnClass]" v-loading="loading"
@@ -1188,6 +1188,56 @@ export default {
 .scope-filter { width: 120px; }
 .master-filter { width: 100px; }
 .type-filter { width: 130px; }
+.toolbar .el-button.action-add {
+  --action-color: #438f50;
+  --action-bg: #f5fbf5;
+  --action-border: #c9e3cc;
+  --action-hover-bg: #ecf8ee;
+  --action-shadow: rgba(77, 164, 91, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-width: 104px;
+  height: 30px;
+  margin-left: 0;
+  padding: 0 11px;
+  border: 1px solid var(--action-border);
+  border-radius: 7px;
+  background: var(--action-bg);
+  box-shadow: 0 1px 2px rgba(31, 45, 77, 0.03);
+  color: var(--action-color);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  transition: color .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.toolbar .el-button.action-add i {
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+}
+.toolbar .el-button.action-add > span { margin-left: 0; }
+.toolbar .el-button.action-add:hover,
+.toolbar .el-button.action-add:focus {
+  border-color: var(--action-color);
+  background: var(--action-hover-bg);
+  box-shadow: 0 4px 12px var(--action-shadow);
+  color: var(--action-color);
+  transform: translateY(-1px);
+}
+.toolbar .el-button.action-add:active {
+  box-shadow: 0 1px 4px var(--action-shadow);
+  transform: translateY(0);
+}
+.toolbar .el-button.action-add:focus-visible {
+  outline: 2px solid var(--action-color);
+  outline-offset: 2px;
+}
 .tag-corner {
   position: absolute;
   top: -25px;

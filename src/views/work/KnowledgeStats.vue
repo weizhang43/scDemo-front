@@ -170,12 +170,12 @@
         </el-tab-pane>
 
         <el-tab-pane name="top">
-          <span slot="label" class="tab-label"><i class="el-icon-trophy" />知识点排名</span>
+          <span slot="label" class="tab-label"><i class="el-icon-trophy" />学习排名</span>
           <div class="chart-panel">
             <div class="chart-panel-heading">
               <div>
-                <h3 class="chart-title"><span class="title-bar" />试题练习排行</h3>
-                <p class="chart-description">展示练习互动最多的前十道试题，快速定位重点内容 · 点击可查看题目</p>
+                <h3 class="chart-title"><span class="title-bar" />{{ topHeading.title }}</h3>
+                <p class="chart-description">{{ topHeading.description }}</p>
               </div>
               <span class="rank-badge">TOP 10</span>
             </div>
@@ -184,7 +184,8 @@
                 <span class="control-label">排行指标</span>
                 <el-radio-group v-model="topTab" size="small" @change="renderTopChart">
                   <el-radio-button label="note">笔记次数</el-radio-button>
-                  <el-radio-button label="duration">耗时</el-radio-button>
+                  <el-radio-button label="duration">单题耗时</el-radio-button>
+                  <el-radio-button label="dayDuration">单日耗时</el-radio-button>
                   <el-radio-button label="view">查看次数</el-radio-button>
                 </el-radio-group>
               </div>
@@ -385,12 +386,12 @@ const DAILY_METRICS = {
   favorite: { label: '收藏数量', color: '#f56c6c', unit: '题' },
   note: { label: '添加笔记数量', color: '#e6a23c', unit: '条' },
   mastered: { label: '掌握题数量', color: '#67c23a', unit: '题' },
-  duration: { label: '学习时间', color: '#764ba2', unit: '秒' }
+  duration: { label: '学习时间', color: '#764ba2', unit: '秒', duration: true }
 };
 
 const TAG_METRICS = {
   count: { label: '题目数量', unit: '题' },
-  duration: { label: '耗时', unit: '秒' },
+  duration: { label: '耗时', unit: '秒', duration: true },
   favorite: { label: '收藏数', unit: '题' },
   note: { label: '笔记数', unit: '条' },
   mastered: { label: '掌握数', unit: '题' }
@@ -398,7 +399,8 @@ const TAG_METRICS = {
 
 const TOP_METRICS = {
   note: { label: '添加笔记次数 TOP 10', unit: '次', key: 'noteTop' },
-  duration: { label: '耗时 TOP 10', unit: '秒', key: 'durationTop' },
+  duration: { label: '单题耗时 TOP 10', unit: '秒', key: 'durationTop', duration: true },
+  dayDuration: { label: '单日耗时 TOP 10', unit: '秒', key: 'dayDurationTop', duration: true, byDay: true },
   view: { label: '查看次数 TOP 10', unit: '次', key: 'viewTop' }
 };
 
@@ -438,7 +440,7 @@ export default {
       todayChartType: chartTypes.today,
       dailyData: [],
       tagData: [],
-      topData: { noteTop: [], durationTop: [], viewTop: [] },
+      topData: { noteTop: [], durationTop: [], viewTop: [], dayDurationTop: [] },
       dailyChart: null,
       tagChart: null,
       topChart: null,
@@ -526,6 +528,11 @@ export default {
     randomProgress() {
       if (!this.randomList.length) return 0;
       return Math.round(((this.randomIndex + 1) / this.randomList.length) * 100);
+    },
+    topHeading() {
+      return this.topTab === 'dayDuration'
+        ? { title: '单日学习时长排行', description: '展示学习时间最长的前十天 · 点击某天可查看单日明细' }
+        : { title: '试题练习排行', description: '展示练习互动最多的前十道试题，快速定位重点内容 · 点击可查看题目' };
     }
   },
   watch: {
@@ -620,7 +627,8 @@ export default {
           this.topData = {
             noteTop: top.noteTop || [],
             durationTop: top.durationTop || [],
-            viewTop: top.viewTop || []
+            viewTop: top.viewTop || [],
+            dayDurationTop: d.dayDurationTop || []
           };
           this.singleDayData = d.day || null;
           this.prevDayData = d.prevDay || null;
@@ -697,6 +705,18 @@ export default {
       const s = Number(seconds) || 0;
       const minutes = (s / 60).toFixed(1).replace(/\.0$/, '');
       return `${s}秒(${minutes}分钟)`;
+    },
+    minutesOf(seconds) {
+      return Math.round(((Number(seconds) || 0) / 60) * 10) / 10;
+    },
+    // 耗时类指标的图表文案：数值统一为「秒(分钟)」，标签过长时自动隐藏重叠项
+    durationChartText(unit, isDuration) {
+      const valueText = v => (isDuration ? this.formatSecondsWithMinutes(v) : `${v} ${unit}`);
+      return {
+        valueText,
+        labelText: p => (isDuration ? valueText(p.value) : String(p.value)),
+        labelLayout: isDuration ? { labelLayout: { hideOverlap: true } } : {}
+      };
     },
     diffText(item) {
       if (!item.diff) return '';
@@ -889,7 +909,7 @@ export default {
           backgroundColor: 'rgba(0,0,0,0.75)',
           borderWidth: 0,
           textStyle: { color: '#fff', fontSize: 12 },
-          formatter: p => `${p.name}<br/>耗时：${p.value} 秒（${p.percent}%）`
+          formatter: p => `${p.name}<br/>耗时：${this.formatSecondsWithMinutes(p.value)}（${p.percent}%）`
         },
         legend: { bottom: 0, type: 'scroll', textStyle: { color: 'rgba(0,0,0,0.65)' } },
         series: [{
@@ -900,7 +920,11 @@ export default {
           center: ['50%', '46%'],
           avoidLabelOverlap: true,
           itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-          label: { fontSize: 11, formatter: '{b}\n{c} 秒', color: 'rgba(0,0,0,0.65)' },
+          label: {
+            fontSize: 11,
+            formatter: p => `${p.name}\n${this.formatSecondsWithMinutes(p.value)}`,
+            color: 'rgba(0,0,0,0.65)'
+          },
           data
         }]
       }, true);
@@ -949,7 +973,8 @@ export default {
       this.questionLoading = true;
       this.questionItem = null;
       this.questionRank = rank;
-      getKnowledgeById(id).then(res => {
+      // 排行里含已标记掌握的题，需按全部掌握状态查询，否则后端会按「知识点不存在」返回
+      getKnowledgeById(id, undefined, 'all').then(res => {
         this.questionItem = res.daoResult || null;
       }).catch(() => { this.questionItem = null; }).finally(() => {
         this.questionLoading = false;
@@ -1010,9 +1035,8 @@ export default {
     renderDailyChart() {
       if (!this.dailyChart) return;
       const metric = DAILY_METRICS[this.dailyTab];
-      const isDuration = this.dailyTab === 'duration';
-      const valueText = v => (isDuration ? this.formatSecondsWithMinutes(v) : `${v} ${metric.unit}`);
-      const labelText = p => (isDuration ? this.formatSecondsWithMinutes(p.value) : String(p.value));
+      const isDuration = !!metric.duration;
+      const { valueText, labelText, labelLayout } = this.durationChartText(metric.unit, isDuration);
       const days = this.last7Days();
       const fullDates = this.last7FullDates();
       const map = this.dailyMap();
@@ -1052,6 +1076,7 @@ export default {
             radius: ['35%', '65%'],
             center: ['50%', '46%'],
             avoidLabelOverlap: true,
+            ...labelLayout,
             itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
             label: { formatter: isDuration ? p => `${p.name}\n${valueText(p.value)}` : '{b}\n{c} ' + metric.unit, color: 'rgba(0,0,0,0.65)' },
             data: days.map((d, i) => ({ name: d, value: values[i], fullDate: fullDates[i] }))
@@ -1070,7 +1095,7 @@ export default {
             axisPointer: { type: 'shadow' },
             formatter: params => tooltipText(params[0].name, params[0].value)
           },
-          grid: { left: 70, right: 60, top: 10, bottom: 10 },
+          grid: { left: 70, right: isDuration ? 130 : 60, top: 10, bottom: 10 },
           xAxis: { type: 'value', show: false, max: 'dataMax' },
           yAxis: {
             type: 'category',
@@ -1084,6 +1109,7 @@ export default {
             type: 'bar',
             data: rValues.map((v, i) => ({ value: v, fullDate: rDates[i] })),
             barWidth: 18,
+            ...labelLayout,
             label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)', formatter: labelText },
             itemStyle: {
               borderRadius: [0, 4, 4, 0],
@@ -1105,7 +1131,7 @@ export default {
             trigger: 'axis',
             formatter: params => tooltipText(params[0].name, params[0].value)
           },
-          grid: { left: 50, right: 30, top: 30, bottom: 30 },
+          grid: { left: 50, right: isDuration ? 70 : 30, top: 30, bottom: 30 },
           xAxis: { type: 'category', data: days, boundaryGap: false, ...baseAxis },
           yAxis: { type: 'value', name: metric.unit, minInterval: 1, ...baseAxis },
           series: [{
@@ -1123,6 +1149,7 @@ export default {
                 { offset: 1, color: `${metric.color}08` }
               ])
             },
+            ...labelLayout,
             label: { show: true, position: 'top', color: metric.color, fontSize: 11, formatter: labelText }
           }]
         }, true);
@@ -1143,6 +1170,7 @@ export default {
           type: 'bar',
           data: values.map((v, i) => ({ value: v, fullDate: fullDates[i] })),
           barMaxWidth: 36,
+          ...labelLayout,
           label: { show: true, position: 'top', color: 'rgba(0,0,0,0.65)', fontSize: 11, formatter: labelText },
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
@@ -1168,7 +1196,12 @@ export default {
         }, true);
         return;
       }
-      const indicators = this.todayMetrics;
+      // 学习时间在分布图中统一换算成分钟，其余指标沿用原值与单位
+      const indicators = this.todayMetrics.map(i => (
+        i.key === 'duration'
+          ? { ...i, value: String(this.minutesOf(i.rawValue)), unit: '分钟', rawValue: this.minutesOf(i.rawValue) }
+          : i
+      ));
       const values = indicators.map(i => i.rawValue);
 
       // 非仪表模式下销毁仪表实例，并 resize todayChart（v-show 切回来容器恢复可见尺寸）
@@ -1339,7 +1372,9 @@ export default {
       const names = rows.map(r => this.tagName(r.tag));
       const tags = rows.map(r => r.tag);
       const values = rows.map(r => r[this.tagTab] || 0);
-      const tooltipText = (name, value) => `${name}<br/>${metric.label}：${value} ${metric.unit}`;
+      const isDuration = !!metric.duration;
+      const { valueText, labelText, labelLayout } = this.durationChartText(metric.unit, isDuration);
+      const tooltipText = (name, value) => `${name}<br/>${metric.label}：${valueText(value)}`;
       const baseTooltip = {
         backgroundColor: 'rgba(0,0,0,0.75)',
         borderWidth: 0,
@@ -1371,8 +1406,13 @@ export default {
             radius: ['30%', '62%'],
             center: ['50%', '46%'],
             avoidLabelOverlap: true,
+            ...labelLayout,
             itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-            label: { formatter: '{b}\n{c}' + metric.unit, fontSize: 11, color: 'rgba(0,0,0,0.65)' },
+            label: {
+              fontSize: 11,
+              formatter: isDuration ? p => `${p.name}\n${valueText(p.value)}` : '{b}\n{c}' + metric.unit,
+              color: 'rgba(0,0,0,0.65)'
+            },
             data: names.map((n, i) => ({ name: n, value: values[i], tag: tags[i] }))
           }]
         }, true);
@@ -1385,7 +1425,7 @@ export default {
             trigger: 'axis',
             formatter: params => tooltipText(params[0].name, params[0].value)
           },
-          grid: { left: 60, right: 30, top: 30, bottom: 60 },
+          grid: { left: 60, right: isDuration ? 70 : 30, top: 30, bottom: 60 },
           xAxis: {
             type: 'category',
             data: names,
@@ -1409,7 +1449,8 @@ export default {
                 { offset: 1, color: '#667eea08' }
               ])
             },
-            label: { show: true, position: 'top', fontSize: 10, color: '#667eea' }
+            ...labelLayout,
+            label: { show: true, position: 'top', fontSize: 10, color: '#667eea', formatter: labelText }
           }]
         }, true);
         return;
@@ -1425,7 +1466,7 @@ export default {
             axisPointer: { type: 'shadow' },
             formatter: params => tooltipText(params[0].name, params[0].value)
           },
-          grid: { left: 90, right: 50, top: 10, bottom: 10 },
+          grid: { left: 90, right: isDuration ? 130 : 50, top: 10, bottom: 10 },
           xAxis: { type: 'value', show: false, max: 'dataMax' },
           yAxis: {
             type: 'category',
@@ -1439,7 +1480,7 @@ export default {
             type: 'bar',
             data: rValues.map((v, i) => ({ value: v, tag: rTags[i] })),
             barWidth: 18,
-            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)' },
+            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)', formatter: labelText },
             itemStyle: {
               borderRadius: [0, 4, 4, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
@@ -1473,7 +1514,8 @@ export default {
           type: 'bar',
           data: values.map((v, i) => ({ value: v, tag: tags[i] })),
           barMaxWidth: 32,
-          label: { show: true, position: 'top', fontSize: 10, color: 'rgba(0,0,0,0.65)' },
+          ...labelLayout,
+          label: { show: true, position: 'top', fontSize: 10, color: 'rgba(0,0,0,0.65)', formatter: labelText },
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -1502,17 +1544,23 @@ export default {
         return;
       }
 
-      const names = rows.map((r, i) => {
-        const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
-        if (!q) return `第 ${i + 1} 名`;
-        return q.length > 14 ? q.slice(0, 14) + '…' : q;
-      });
-      const fullNames = rows.map((r, i) => {
-        const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
-        return q || `第 ${i + 1} 名（题 #${r.id}）`;
-      });
-      const ids = rows.map(r => r.id);
+      const byDay = !!metric.byDay;
+      const names = byDay
+        ? rows.map(r => (r.date || '').slice(5))
+        : rows.map((r, i) => {
+          const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
+          if (!q) return `第 ${i + 1} 名`;
+          return q.length > 14 ? q.slice(0, 14) + '…' : q;
+        });
+      const fullNames = byDay
+        ? rows.map(r => r.date)
+        : rows.map((r, i) => {
+          const q = (r.question || '').replace(/<[^>]*>/g, '').trim();
+          return q || `第 ${i + 1} 名（题 #${r.id}）`;
+        });
+      const ids = rows.map(r => (byDay ? r.date : r.id));
       const values = rows.map(r => Number(r.value) || 0);
+      const { valueText, labelText, labelLayout } = this.durationChartText(metric.unit, !!metric.duration);
       const baseTooltip = {
         backgroundColor: 'rgba(0,0,0,0.75)',
         borderWidth: 0,
@@ -1525,8 +1573,10 @@ export default {
       };
       this.topChart.off('click');
       this.topChart.on('click', p => {
-        const id = p.data && p.data.qid !== undefined ? p.data.qid : ids[p.dataIndex];
-        if (id) this.openQuestionDialog(id, p.data && p.data.rank ? p.data.rank : p.dataIndex + 1);
+        const key = p.data && p.data.qid !== undefined ? p.data.qid : ids[p.dataIndex];
+        if (!key) return;
+        if (byDay) this.drillToDay(key);
+        else this.openQuestionDialog(key, p.data && p.data.rank ? p.data.rank : p.dataIndex + 1);
       });
 
       if (this.topChartType === 'pie') {
@@ -1537,7 +1587,7 @@ export default {
             trigger: 'item',
             formatter: p => {
               const full = fullNames[p.dataIndex] || p.name;
-              return `${full}<br/>${metric.label}：${p.value} ${metric.unit}（${p.percent}%）`;
+              return `${full}<br/>${metric.label}：${valueText(p.value)}（${p.percent}%）`;
             }
           },
           legend: { bottom: 0, type: 'scroll', textStyle: { color: 'rgba(0,0,0,0.65)' } },
@@ -1547,8 +1597,13 @@ export default {
             radius: ['30%', '62%'],
             center: ['50%', '46%'],
             avoidLabelOverlap: true,
+            ...labelLayout,
             itemStyle: { borderRadius: 4, borderColor: '#fff', borderWidth: 2 },
-            label: { fontSize: 11, formatter: '{b}\n{c}' + metric.unit, color: 'rgba(0,0,0,0.65)' },
+            label: {
+              fontSize: 11,
+              formatter: metric.duration ? p => `${p.name}\n${valueText(p.value)}` : '{b}\n{c}' + metric.unit,
+              color: 'rgba(0,0,0,0.65)'
+            },
             data: names.map((n, i) => ({ name: n, value: values[i], qid: ids[i], rank: i + 1 }))
           }]
         }, true);
@@ -1560,9 +1615,9 @@ export default {
           tooltip: {
             ...baseTooltip,
             trigger: 'axis',
-            formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${p[0].value} ${metric.unit}`
+            formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${valueText(p[0].value)}`
           },
-          grid: { left: 60, right: 40, top: 30, bottom: 100 },
+          grid: { left: 60, right: metric.duration ? 70 : 40, top: 30, bottom: 100 },
           xAxis: {
             type: 'category',
             data: names,
@@ -1586,7 +1641,8 @@ export default {
                 { offset: 1, color: '#667eea08' }
               ])
             },
-            label: { show: true, position: 'top', fontSize: 11, color: '#667eea' }
+            ...labelLayout,
+            label: { show: true, position: 'top', fontSize: 11, color: '#667eea', formatter: labelText }
           }]
         }, true);
         return;
@@ -1602,9 +1658,9 @@ export default {
             ...baseTooltip,
             trigger: 'axis',
             axisPointer: { type: 'shadow' },
-            formatter: p => `${rFull[p[0].dataIndex]}<br/>${metric.label}：${p[0].value} ${metric.unit}`
+            formatter: p => `${rFull[p[0].dataIndex]}<br/>${metric.label}：${valueText(p[0].value)}`
           },
-          grid: { left: 160, right: 60, top: 10, bottom: 10 },
+          grid: { left: 160, right: metric.duration ? 130 : 60, top: 10, bottom: 10 },
           xAxis: { type: 'value', show: false, max: 'dataMax' },
           yAxis: {
             type: 'category',
@@ -1618,7 +1674,7 @@ export default {
             type: 'bar',
             data: rValues.map((v, i) => ({ value: v, qid: rIds[i], rank: rValues.length - i })),
             barWidth: 18,
-            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)' },
+            label: { show: true, position: 'right', fontSize: 12, color: 'rgba(0,0,0,0.88)', formatter: labelText },
             itemStyle: {
               borderRadius: [0, 4, 4, 0],
               color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
@@ -1638,7 +1694,7 @@ export default {
           ...baseTooltip,
           trigger: 'axis',
           axisPointer: { type: 'shadow' },
-          formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${p[0].value} ${metric.unit}`
+          formatter: p => `${fullNames[p[0].dataIndex]}<br/>${metric.label}：${valueText(p[0].value)}`
         },
         grid: { left: 60, right: 30, top: 30, bottom: 100 },
         xAxis: {
@@ -1653,7 +1709,8 @@ export default {
           type: 'bar',
           data: values.map((v, i) => ({ value: v, qid: ids[i], rank: i + 1 })),
           barMaxWidth: 32,
-          label: { show: true, position: 'top', fontSize: 11, color: 'rgba(0,0,0,0.65)' },
+          ...labelLayout,
+          label: { show: true, position: 'top', fontSize: 11, color: 'rgba(0,0,0,0.65)', formatter: labelText },
           itemStyle: {
             borderRadius: [4, 4, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
