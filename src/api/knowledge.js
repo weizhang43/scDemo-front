@@ -53,6 +53,15 @@ export function addKnowledge(data) {
   });
 }
 
+// 更新知识点答案
+export function updateKnowledgeAnswer(id, answer) {
+  return request({
+    url: `/user/knowledge/${id}/answer`,
+    method: 'put',
+    data: { answer }
+  });
+}
+
 // 下一题，currentId 为当前题 id，首次不传；tag 为标签筛选；type 为范围筛选；mastered 为掌握状态筛选
 export function getNextKnowledge(currentId, tag, type, mastered, config) {
   return request({

@@ -87,12 +87,27 @@
         <div v-if="!mobile" class="section-label answer-header">
           <div class="answer-title"><i class="el-icon-document" /> 答案</div>
           <div class="answer-actions">
-            <span v-if="!answerVisible" class="answer-hint">先查看答案，再决定收藏、记录或标记已掌握</span>
             <el-button type="primary" plain size="small" icon="el-icon-view" @click="handleShowAnswer">{{ answerVisible ? '隐藏答案' : '查看答案' }}</el-button>
           </div>
         </div>
         <transition v-if="!mobile" name="el-fade-in">
-          <div v-if="answerVisible" class="rich-text" v-html="boldAnswer(current.answer)" />
+          <div v-if="answerVisible" class="answer-content">
+            <div v-if="editingAnswer" class="note-editor-wrap answer-editor-wrap">
+              <Toolbar :editor="answerEditor" :defaultConfig="noteToolbarConfig" mode="default" class="note-editor-toolbar" />
+              <Editor v-model="editAnswerContent" :defaultConfig="answerEditorConfig" mode="default" class="note-editor answer-editor" @onCreated="onAnswerEditorCreated" />
+              <div class="note-input-actions answer-edit-actions">
+                <el-button size="small" @click="cancelEditAnswer">取消</el-button>
+                <el-button type="primary" size="small" :loading="editAnswerSaving" @click="handleEditAnswer">保存</el-button>
+              </div>
+            </div>
+            <div
+              v-else
+              class="rich-text answer-view"
+              :title="'双击编辑答案'"
+              v-html="boldAnswer(current.answer)"
+              @dblclick="startEditAnswer"
+            />
+          </div>
         </transition>
         <el-collapse v-else v-model="answerPanel" class="answer-collapse">
           <el-collapse-item :title="answerExpanded ? '隐藏答案' : '查看答案'" name="answer">
@@ -328,6 +343,7 @@
         <el-button type="primary" :loading="addSaving" @click="handleAdd">保存</el-button>
       </div>
     </el-dialog>
+
   </div>
 </template>
 
@@ -335,7 +351,7 @@
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
 import '@wangeditor/editor/dist/css/style.css';
 import request from '../../utils/request';
-import { addKnowledge, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload, favoriteKnowledge, ignoreKnowledge, unignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
+import { addKnowledge, updateKnowledgeAnswer, getNextKnowledge, getPrevKnowledge, getRandomKnowledge, getKnowledgeById, getKnowledgeByIndex, viewKnowledge, reportViewDurationReliable, flushPendingViewDurationReports, sendViewDurationOnUnload, favoriteKnowledge, ignoreKnowledge, unignoreKnowledge, addKnowledgeNote, getKnowledgeNotes, updateKnowledgeNote, deleteKnowledgeNote, searchKnowledge, getKnowledgeTagStats } from '../../api/knowledge';
 
 function plainText(html) {
   if (!html) return '';
@@ -442,6 +458,8 @@ export default {
       ],
       loading: false,
       current: null,
+      // 随机刷题使用本次浏览历史回退，避免落到顺序上一题
+      randomHistory: [],
       answerPanel: [],
       swipeStartX: 0,
       swipeStartY: 0,
@@ -477,6 +495,11 @@ export default {
         question: [{ required: true, message: '请输入题干', trigger: 'blur' }],
         answer: [{ required: true, message: '请输入答案', trigger: 'blur' }]
       },
+      editingAnswer: false,
+      editAnswerSaving: false,
+      editAnswerContent: '',
+      answerEditor: null,
+      answerEditorConfig: noteEditorConfig(this),
       aiPanelVisible: false,
       aiQuestion: '',
       aiAnswer: '',
@@ -541,6 +564,7 @@ export default {
     }
     this.closeAiStream();
     this.destroyNoteEditors();
+    this.destroyAnswerEditor();
     this.flushViewDuration();
   },
   methods: {
@@ -614,7 +638,7 @@ export default {
     },
     shouldSkipShortcut(event) {
       const tagName = event.target && event.target.tagName;
-      return this.addVisible || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName) || event.target.isContentEditable;
+      return this.addVisible || this.editingAnswer || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName) || event.target.isContentEditable;
     },
     handleShortcut(event) {
       if (this.shouldSkipShortcut(event) || !this.current) return;
@@ -654,25 +678,50 @@ export default {
       getKnowledgeById(item.id, this.activeFilterType(), this.masterFilter).then(res => {
         if (res.daoResult) {
           this.loading = true;
+          this.resetRandomHistory();
           this.applyCurrent(res.daoResult);
           this.loading = false;
         }
       });
     },
-    fetchNext(currentId) {
+    fetchNext(currentId, recordRandomHistory = false) {
       if (this.practiceScope === 'random') {
-        return this.fetchRandom();
+        return this.fetchRandom(recordRandomHistory);
       }
       return this.fetch(getNextKnowledge, currentId, this.filterTag, this.activeFilterType(), 'next');
     },
-    fetchRandom() {
+    fetchRandom(recordHistory = false) {
       this.loading = true;
       return getRandomKnowledge(this.filterTag, this.activeFilterType(), this.masterFilter, { skipGlobalError: true })
         .then(res => {
-          this.applyCurrent(res.daoResult);
+          const next = res.daoResult;
+          // 请求成功且确实切到其他题后才记录，失败或重复抽题不会污染历史
+          if (recordHistory && this.current && next && String(next.id) !== String(this.current.id)) {
+            this.randomHistory.push(this.current);
+            if (this.randomHistory.length > 100) this.randomHistory.shift();
+          }
+          this.applyCurrent(next);
         })
         .catch(error => this.handleFetchError(error))
         .finally(() => { this.loading = false; });
+    },
+    fetchPrev() {
+      if (this.practiceScope === 'random') {
+        return this.fetchRandomPrev();
+      }
+      return this.fetch(getPrevKnowledge, this.current ? this.current.id : undefined, this.filterTag, this.activeFilterType(), 'prev');
+    },
+    fetchRandomPrev() {
+      if (!this.randomHistory.length) {
+        this.$message.info('没有可返回的上一题');
+        return Promise.resolve(false);
+      }
+      const previous = this.randomHistory.pop();
+      this.applyCurrent(previous);
+      return Promise.resolve(true);
+    },
+    resetRandomHistory() {
+      this.randomHistory = [];
     },
     activeFilterType() {
       if (['favorite', 'note', 'important-note', 'today'].includes(this.practiceScope)) {
@@ -720,6 +769,7 @@ export default {
       return t && t.icon ? t.icon : 'el-icon-collection-tag';
     },
     handleTypeFilterChange() {
+      this.resetRandomHistory();
       this.fetchNext();
     },
     handlePracticeScopeChange(scope) {
@@ -727,13 +777,16 @@ export default {
       if (scope === 'favorite' || scope === 'note' || scope === 'important-note') {
         this.filterType = '';
       }
+      this.resetRandomHistory();
       this.fetchNext();
     },
     handleMasterFilterChange(value) {
       localStorage.setItem('knowledge-master-filter', value);
+      this.resetRandomHistory();
       this.fetchNext();
     },
     handleTagFilterChange() {
+      this.resetRandomHistory();
       this.fetchNext();
     },
     applyCurrent(knowledge) {
@@ -750,6 +803,10 @@ export default {
       this.editingNoteId = null;
       this.editingNoteContent = '';
       this.destroyNoteEditors();
+      this.destroyAnswerEditor();
+      this.editingAnswer = false;
+      this.editAnswerSaving = false;
+      this.editAnswerContent = '';
       this.closeAiStream();
       this.aiAnswer = '';
       this.aiQuestion = '';
@@ -923,7 +980,7 @@ export default {
           this.fetchTagStats();
           // 未掌握筛选下该题已不在范围内，切到下一题；其余筛选原地更新状态
           if (this.masterFilter === 'unmastered') {
-            this.fetchNext(this.current.id);
+            this.fetchNext(this.current.id, true);
           } else {
             this.$set(this.current, 'delFlag', 1);
           }
@@ -942,7 +999,7 @@ export default {
           this.fetchTagStats();
           // 已掌握筛选下该题已不在范围内，切到下一题；其余筛选原地更新状态
           if (this.masterFilter === 'mastered') {
-            this.fetchNext(id);
+            this.fetchNext(id, true);
           } else if (this.current && this.current.id === id) {
             this.$set(this.current, 'delFlag', 0);
             this.recordView();
@@ -951,10 +1008,10 @@ export default {
         .catch(() => {});
     },
     handleNext() {
-      this.fetchNext(this.current ? this.current.id : undefined);
+      this.fetchNext(this.current ? this.current.id : undefined, true);
     },
     handlePrev() {
-      this.fetch(getPrevKnowledge, this.current ? this.current.id : undefined, this.filterTag, this.activeFilterType(), 'prev');
+      this.fetchPrev();
     },
     startPageTurn(direction) {
       if (!this.mobile || !this.current || this.loading || this.pageTurnClass) return;
@@ -965,8 +1022,8 @@ export default {
       this.pageTurnTimer = setTimeout(() => {
         this.pageTurnTimer = null;
         const request = isNext
-          ? this.fetchNext(currentId)
-          : this.fetch(getPrevKnowledge, currentId, this.filterTag, this.activeFilterType(), 'prev');
+          ? this.fetchNext(currentId, true)
+          : this.fetchPrev();
 
         Promise.resolve(request)
           .then(() => {
@@ -1093,6 +1150,7 @@ export default {
       getKnowledgeByIndex(target, this.filterTag, this.activeFilterType(), this.masterFilter)
         .then(res => {
           if (res.daoResult) {
+            this.resetRandomHistory();
             this.applyCurrent(res.daoResult);
           }
         })
@@ -1176,6 +1234,53 @@ export default {
           })
           .finally(() => { this.addSaving = false; });
       });
+    },
+    startEditAnswer() {
+      // 仅网页端支持修改答案
+      if (this.mobile || !this.current || this.editingAnswer || this.editAnswerSaving) return;
+      this.answerVisible = true;
+      this.editAnswerContent = this.current.answer || '';
+      this.editingAnswer = true;
+    },
+    onAnswerEditorCreated(editor) {
+      this.answerEditor = Object.seal(editor);
+    },
+    destroyAnswerEditor() {
+      if (this.answerEditor) {
+        this.answerEditor.destroy();
+        this.answerEditor = null;
+      }
+    },
+    cancelEditAnswer() {
+      this.editingAnswer = false;
+      this.editAnswerContent = '';
+      this.$nextTick(() => this.destroyAnswerEditor());
+    },
+    handleEditAnswer() {
+      if (this.mobile || !this.current || !this.editingAnswer) return;
+      const answerHtml = (this.editAnswerContent || '').trim();
+      if (!answerHtml || (!plainText(answerHtml) && !/<img\b/i.test(answerHtml))) {
+        this.$message.warning('答案不能为空');
+        return;
+      }
+      if (answerHtml.length > 20000) {
+        this.$message.warning('答案内容过长');
+        return;
+      }
+      const id = this.current.id;
+      this.editAnswerSaving = true;
+      updateKnowledgeAnswer(id, answerHtml)
+        .then(res => {
+          const updated = res && res.daoResult;
+          if (this.current && String(this.current.id) === String(id)) {
+            this.$set(this.current, 'answer', updated && updated.answer ? updated.answer : answerHtml);
+          }
+          this.$message.success('答案已更新');
+          this.editingAnswer = false;
+          this.editAnswerContent = '';
+          this.destroyAnswerEditor();
+        })
+        .finally(() => { this.editAnswerSaving = false; });
     }
   }
 };
@@ -1641,6 +1746,21 @@ export default {
 .note-editor-toolbar >>> .w-e-modal { z-index: 2300 !important; }
 .note-editor { height: 220px; overflow-y: hidden; }
 .note-input-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.answer-view {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: text;
+  transition: border-color .2s, background-color .2s;
+}
+.answer-view:hover {
+  border-color: #d3d8f5;
+  background: rgba(102, 126, 234, 0.03);
+}
+.answer-editor { height: 280px; }
+.answer-edit-actions {
+  margin-top: 10px;
+  padding: 0 12px 12px;
+}
 .note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .note-editing { display: flex; flex-direction: column; gap: 8px; }
 .note-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
