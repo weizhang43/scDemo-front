@@ -378,7 +378,9 @@ import KnowledgeQuestionCard from './KnowledgeQuestionCard.vue';
 const TAG_LABELS = {
   1: 'Java基础', 2: 'Java集合', 3: '多线程JUC', 4: 'JVM调优',
   5: 'Spring框架', 6: 'MyBatis', 7: '数据库缓存', 8: '微服务',
-  9: '消息队列', 10: 'ES搜索', 11: '前端Vue', 12: '项目实战'
+  9: '消息队列', 10: 'ES搜索', 11: '前端Vue', 12: '项目实战',
+  13: '针对练习', 14: 'AI使用', 15: 'JDK17', 16: '国产化数据库',
+  17: 'Docker容器'
 };
 
 const DAILY_METRICS = {

@@ -88,6 +88,7 @@
           <div class="answer-title"><i class="el-icon-document" /> 答案</div>
           <div class="answer-actions">
             <el-button type="primary" plain size="small" icon="el-icon-view" @click="handleShowAnswer">{{ answerVisible ? '隐藏答案' : '查看答案' }}</el-button>
+            <el-button v-if="answerVisible" :disabled="editingAnswer" plain size="small" icon="el-icon-edit" @click="startEditAnswer">编辑答案</el-button>
           </div>
         </div>
         <transition v-if="!mobile" name="el-fade-in">
@@ -103,9 +104,7 @@
             <div
               v-else
               class="rich-text answer-view"
-              :title="'双击编辑答案'"
               v-html="boldAnswer(current.answer)"
-              @dblclick="startEditAnswer"
             />
           </div>
         </transition>
@@ -454,7 +453,12 @@ export default {
         { value: 9, label: '消息队列', type: 'warning', icon: 'el-icon-message' },
         { value: 10, label: 'ES搜索引擎', type: 'danger', icon: 'el-icon-search' },
         { value: 11, label: '前端Vue知识', type: '', icon: 'el-icon-monitor' },
-        { value: 12, label: '项目实战', type: 'info', icon: 'el-icon-trophy' }
+        { value: 14, label: 'AI使用', type: 'success', icon: 'el-icon-cpu' },
+        { value: 15, label: 'JDK17', type: 'warning', icon: 'el-icon-s-platform' },
+        { value: 12, label: '项目实战', type: 'info', icon: 'el-icon-trophy' },
+        { value: 13, label: '针对练习', type: 'danger', icon: 'el-icon-aim' },
+        { value: 16, label: '国产化数据库', type: 'info', icon: 'el-icon-s-data' },
+        { value: 17, label: 'Docker容器', type: '', icon: 'el-icon-box' }
       ],
       loading: false,
       current: null,
@@ -957,12 +961,18 @@ export default {
       this.swipeTracking = false;
     },
     handleFavorite() {
+      const wasFavorite = this.isFavorite;
       favoriteKnowledge(this.current.id).then(res => {
         const next = res.daoResult;
         if (next) {
           this.$set(this.current, 'status', next.status);
         }
-        this.$message.success(this.isFavorite ? '已收藏' : '已取消收藏');
+        const nowFavorite = this.isFavorite;
+        this.$message.success(nowFavorite ? '已收藏' : '已取消收藏');
+        // 收藏题范围内取消收藏后，该题已不属于当前范围，自动切到下一题
+        if (wasFavorite && !nowFavorite && this.practiceScope === 'favorite') {
+          this.fetchNext(this.current.id, true);
+        }
       });
     },
     handleIgnore() {
@@ -1532,7 +1542,7 @@ export default {
 .answer-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .answer-title { padding-top: 6px; font-size: 13px; font-weight: 400; color: #a8b0c0; letter-spacing: 0.5px; display: flex; align-items: center; }
 .answer-title > i { font-size: 20px; color: #409eff; margin-right: 6px; }
-.answer-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-height: 42px; justify-content: flex-end; }
+.answer-actions { display: flex; flex-direction: row; align-items: center; gap: 8px; min-height: 42px; justify-content: flex-end; }
 .answer-hint { color: #b6bcc9; font-size: 11px; line-height: 1.4; text-align: right; opacity: 0.85; }
 .answer .rich-text { color: #4a5568; line-height: 1.8; }
 .answer-position {
@@ -1749,12 +1759,6 @@ export default {
 .answer-view {
   border: 1px solid transparent;
   border-radius: 6px;
-  cursor: text;
-  transition: border-color .2s, background-color .2s;
-}
-.answer-view:hover {
-  border-color: #d3d8f5;
-  background: rgba(102, 126, 234, 0.03);
 }
 .answer-editor { height: 280px; }
 .answer-edit-actions {
