@@ -279,11 +279,12 @@ export function deleteKnowledgeNote(noteId) {
   });
 }
 
-// 按标签统计总数与已学习数，用于标签下拉框进度展示
-export function getKnowledgeTagStats() {
+// 按标签统计总数与已学习数（mastered/type 过滤口径与刷题查询一致），用于标签下拉框进度展示
+export function getKnowledgeTagStats(params) {
   return request({
     url: '/user/knowledge/tagStats',
-    method: 'get'
+    method: 'get',
+    params
   });
 }
 

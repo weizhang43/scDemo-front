@@ -593,7 +593,7 @@ export default {
         });
     },
     fetchTagStats() {
-      getKnowledgeTagStats()
+      getKnowledgeTagStats({ mastered: this.masterFilter, type: this.activeFilterType() || undefined })
         .then(res => {
           const map = {};
           (res.dataList || []).forEach(s => { map[s.tag] = s; });
@@ -774,6 +774,7 @@ export default {
     },
     handleTypeFilterChange() {
       this.resetRandomHistory();
+      this.fetchTagStats();
       this.fetchNext();
     },
     handlePracticeScopeChange(scope) {
@@ -782,11 +783,13 @@ export default {
         this.filterType = '';
       }
       this.resetRandomHistory();
+      this.fetchTagStats();
       this.fetchNext();
     },
     handleMasterFilterChange(value) {
       localStorage.setItem('knowledge-master-filter', value);
       this.resetRandomHistory();
+      this.fetchTagStats();
       this.fetchNext();
     },
     handleTagFilterChange() {
@@ -1299,7 +1302,7 @@ export default {
 <style scoped>
 .knowledge-pane .toolbar { margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
 .toolbar-left { display: flex; align-items: center; gap: 12px; }
-.tag-filter { width: 170px; }
+.tag-filter { width: 230px; }
 .scope-filter { width: 120px; }
 .master-filter { width: 100px; }
 .type-filter { width: 130px; }
